@@ -6,8 +6,6 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "lint": "biome check .",
-    "lint:fix": "biome check --write .",
     "typecheck": "tsrs --noEmit"
   },
   "exports": {

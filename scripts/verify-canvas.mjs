@@ -1,5 +1,3 @@
-// Drives the real app: a person drags a node in a browser while an agent adds nodes over HTTP.
-// Usage: pnpm verify:canvas [--backend-port <n>] [--web-port <n>] [--out <dir>]
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { mkdir, writeFile } from "node:fs/promises"
@@ -34,7 +32,6 @@ const backend = `http://localhost:${backendPort}`
 const web = `http://localhost:${webPort}`
 const out = resolve(args.out)
 
-/** Same entry point people use, so a broken `pnpm dev` fails here too. */
 function startApp() {
   const app = spawn("pnpm", ["dev"], {
     detached: true,

@@ -6,7 +6,7 @@ description: >-
 
 # React Flow Practices
 
-API 名称、参数与默认值以项目已安装版本的类型定义（`node_modules/@xyflow/react/dist/index.d.ts`，共享类型在 `@xyflow/system`）为准，其次是 reactflow.dev 的 API Reference；Learn 与 examples 只说明推荐做法，不覆盖 API 事实。凭记忆写不出确切签名时先查类型定义。记忆里的写法多来自 v11／v12；代码或记忆中出现 `applyNodeChanges`、`useStore`、`colorMode`、`*ClickDistance` 这类 v12 API 时，先读 [`migrate-v13.md`](migrate-v13.md)。
+API 名称、参数与默认值以项目已安装版本的类型定义（`packages/canvas/node_modules/@xyflow/react/dist/index.d.ts`，共享类型在 `@xyflow/system`）为准，其次是 reactflow.dev 的 API Reference；Learn 与 examples 只说明推荐做法，不覆盖 API 事实。凭记忆写不出确切签名时先查类型定义。记忆里的写法多来自 v11／v12；代码或记忆中出现 `applyNodeChanges`、`useStore`、`colorMode`、`*ClickDistance` 这类 v12 API 时，先读 [`migrate-v13.md`](migrate-v13.md)。
 
 ## 排查顺序
 
@@ -15,7 +15,7 @@ API 名称、参数与默认值以项目已安装版本的类型定义（`node_m
 ## 状态与订阅
 
 - `useNodesState`／`useEdgesState` 只适合起步；状态有外部所有者时，由所有者生成 nodes／edges，`onNodesChange` 等回调把变更写回所有者，不让 React Flow 内部状态成为第二份真相。
-- 一次性读取用 `useReactFlow().getNodes()／getEdges()`，它不触发重渲染；在 `useCallback`／`useEffect` 中使用时把实例列入依赖。持续订阅才用 hook。
+- 一次性读取用 `useReactFlow().getNodes()／getEdges()`，它不触发重渲染；在 `useCallback` 中使用时把实例列入依赖。持续订阅才用 hook。
 - 高频组件只订阅渲染所需的最小 slice：单个节点或边用 `useNode(id)`／`useEdge(id)`，几个节点的 `data` 用 `useNodesData(ids)`（位置、选中、测量变化不触发它），连接用 `useNodeConnections()`，自身 id 用 `useNodeId()`。`useNodes()`／`useEdges()` 拖拽时每帧变化，只留给确实要渲染整张图的组件。选中 id 列表这类派生状态放进应用自己的 store，在变更回调里维护。
 - 内部状态按领域拆成 `useNodesStore`、`useEdgesStore`、`useViewportStore`、`useOptionsStore`、`useConnectionStore`、`useSelectionStore`。选所读字段所在的那一个并传 selector；selector 返回新对象或数组时包一层 `useShallow(selector)`，需要自定义比较时用 `useEqualSelector(selector, isEqual)`。`useReactFlowStoreApi`、`useInternalNode` 绑定内部实现，有公开 API 时用公开 API。
 - 等节点首次测量完成再自动布局，用 `useNodesInitialized()`。

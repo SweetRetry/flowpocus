@@ -1,5 +1,3 @@
-// Enforces Conventional Commits with an English (ASCII) message.
-// Usage: node scripts/check-commit-msg.mjs <path-to-COMMIT_EDITMSG>
 import { readFileSync } from "node:fs"
 
 const TYPES = [
@@ -31,8 +29,7 @@ if (!PASSTHROUGH.test(header) && !HEADER.test(header)) {
     `Allowed types: ${TYPES.join(", ")}.`
   )
 }
-// biome-ignore lint/suspicious/noControlCharactersInRegex: tab and newline are allowed
-if (/[^\x09\x0a\x0d\x20-\x7e]/.test(message)) {
+if (!/^[\t\n\r -~]*$/.test(message)) {
   errors.push("Message must be written in English (ASCII characters only).")
 }
 

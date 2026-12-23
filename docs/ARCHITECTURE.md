@@ -13,6 +13,7 @@
 | **数据库** | PostgreSQL (node-postgres) + Drizzle ORM |
 | **多实例** | 默认每个画布单一 owner（数据库租约 + 实例间转发），可选 Redis Pub/Sub |
 | **构建** | Turborepo；backend 用 `bun build`，CLI 用 tsdown 打包 |
+| **Redis 客户端** | ioredis，版本范围跟随 `@hocuspocus/extension-redis` 的依赖，不单独升级 |
 
 ## 目录结构
 

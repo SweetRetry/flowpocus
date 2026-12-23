@@ -8,7 +8,6 @@
     "packages/*": {}
   },
   "ignoreDependencies": ["postcss-load-config"],
-  "ignoreUnresolved": ["next"],
   "ignoreExportsUsedInFile": {
     "interface": true,
     "type": true

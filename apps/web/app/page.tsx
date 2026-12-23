@@ -72,7 +72,7 @@ export default function HomePage() {
             <span>Yjs</span>
             <span>WebSocket</span>
             <span>Next.js</span>
-            <span>Hono</span>
+            <span>Elysia</span>
             <span>Drizzle</span>
             <span>PostgreSQL</span>
           </div>

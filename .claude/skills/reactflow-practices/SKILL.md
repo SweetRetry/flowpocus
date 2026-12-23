@@ -49,6 +49,13 @@ API 名称、参数与默认值以项目已安装版本的类型定义（`packag
 
 React Flow 13 本身已用 React Compiler 编译并按领域拆分 store，无关节点一起重渲染时多半源于应用侧。先用 React DevTools Profiler 录制拖拽一个节点，确认是否有无关节点一起重渲染。若有，按顺序查：订阅范围、引用稳定性、selector 是否每次返回新对象，最后才补局部 `memo`。若没有，查节点内部的重型 UI 与样式成本（阴影、渐变、持续动画）。大图可用 `hidden` 折叠子树。没有当前项目的 profiling 数据时不给 FPS 或节点数量阈值。
 
+`onlyRenderVisibleElements` 只有在每个节点都带 `width`、`height` 和 `handles` 时才省首屏：缺任一项，React Flow 都会先挂载该节点来测量，1000 个节点就挂载 1000 个。只补宽高不够，因为连线还需要 Handle 的位置。
+
+- `handles` 每项写 `type`、`position`、`x`、`y`、`width`、`height`，多个同类型 Handle 再加 `id`；`x`／`y` 是 Handle 左上角相对节点左上角的坐标。
+- 数值与实际渲染的 Handle 逐项一致，否则连线错位。自定义节点增删或移动 Handle 时，同步改计算 `handles` 的函数，并用两端都在视口外的边核对路径。
+- 同时传 `measured: { width, height }`。视口外的节点不会再被测量，缺它时 `useNodesInitialized()` 一直是 false。
+- 位置算不出来的节点不传 `handles`，让它走测量。空数组 `handles: []` 会跳过测量，同时让连到它的边报 error008 并消失。
+
 ## 样式
 
 - 加载 `@xyflow/react/style.css`。需要从零定制时改用 `base.css`；要官方 xyflow 外观时用 `xy-theme.css` 替代 `style.css`，它已包含 `base.css`。

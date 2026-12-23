@@ -146,13 +146,12 @@ export interface MockSession {
  *
  * @example
  * ```ts
- * // In page component:
- * const searchParams = useSearchParams()
- * const mockUser = searchParams.get("user")
- * const session = getMockSession(mockUser)
+ * // In a route component:
+ * const { user } = Route.useSearch()
+ * const session = getMockSession(user)
  * ```
  */
-export function getMockSession(mockUserParam?: string | null): MockSession {
+export function getMockSession(mockUserParam?: string): MockSession {
   let user: User & { color: string }
 
   const normalizedParam = mockUserParam?.toLowerCase()

@@ -1,5 +1,3 @@
-"use client"
-
 import { useCallback, useState } from "react"
 import Markdown from "react-markdown"
 import { cn } from "../../../lib/utils"

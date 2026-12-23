@@ -1,0 +1,6 @@
+@import "@workspace/ui/globals.css";
+@import "@fontsource-variable/geist";
+
+:root {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+}

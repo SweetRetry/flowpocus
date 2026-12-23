@@ -1,5 +1,3 @@
-"use client"
-
 import type { Node, NodeProps } from "@xyflow/react"
 import { memo } from "react"
 import { BaseNodeWrapper } from "../base-node-wrapper"

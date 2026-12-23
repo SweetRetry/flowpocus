@@ -1,5 +1,3 @@
-"use client"
-
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import { getRandomUserColor } from "@workspace/canvas/lib/colors"
 import type { Edge, Node } from "@xyflow/react"

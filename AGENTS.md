@@ -19,7 +19,7 @@ CLI / MCP / HTTP -> apps/backend/src/commands -> Hocuspocus direct connection ->
 | `apps/backend/src/routes`, `apps/backend/src/mcp` | Transport only. Decode, call the executor, map errors. |
 | `apps/cli` | Transport only. Commander UX and HTTP calls. |
 | `packages/canvas` | React Flow node components, plugins, and canvas hooks shared by the web app. |
-| `apps/web/hooks/collaboration` | The browser side of the Yjs binding. |
+| `apps/web/src/hooks/collaboration` | The browser side of the Yjs binding. |
 
 Keep transports thin. A new command is a definition in `packages/commands/src/canvas.ts` plus an executor branch in `apps/backend/src/commands/canvas-command.ts`. The HTTP route, MCP tools, and CLI discover it from `canvasCommandDefinitions`.
 

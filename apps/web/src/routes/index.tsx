@@ -1,8 +1,11 @@
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { Button } from "@workspace/ui/components/button"
 import { ArrowRightIcon, CodeIcon, UsersIcon, ZapIcon } from "lucide-react"
-import Link from "next/link"
+import type { ReactNode } from "react"
 
-export default function HomePage() {
+export const Route = createFileRoute("/")({ component: HomePage })
+
+function HomePage() {
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
       {/* Header */}
@@ -34,7 +37,7 @@ export default function HomePage() {
 
           <div className="mt-10">
             <Button
-              render={<Link href="/canvas" />}
+              render={<Link to="/canvas" />}
               nativeButton={false}
               size="lg"
               className="text-base"
@@ -71,7 +74,7 @@ export default function HomePage() {
             <span>React Flow</span>
             <span>Yjs</span>
             <span>WebSocket</span>
-            <span>Next.js</span>
+            <span>TanStack Start</span>
             <span>Elysia</span>
             <span>Drizzle</span>
             <span>PostgreSQL</span>
@@ -94,7 +97,7 @@ function FeatureCard({
   title,
   description,
 }: {
-  icon: React.ReactNode
+  icon: ReactNode
   title: string
   description: string
 }) {

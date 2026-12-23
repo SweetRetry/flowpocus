@@ -4,7 +4,7 @@
 
 | 层级 | 技术选型 |
 |------|----------|
-| **前端框架** | Next.js 16 + React 19 |
+| **前端框架** | TanStack Start (Vite) + React 19 |
 | **图形编辑器** | @xyflow/react (React Flow) |
 | **CRDT 算法** | Yjs |
 | **WebSocket 客户端** | @hocuspocus/provider |
@@ -12,8 +12,8 @@
 | **协同服务器** | Hocuspocus 4 |
 | **数据库** | PostgreSQL (node-postgres) + Drizzle ORM |
 | **多实例** | 默认每个画布单一 owner（数据库租约 + 实例间转发），可选 Redis Pub/Sub |
-| **构建** | Turborepo；backend 用 `bun build`，CLI 用 tsdown 打包 |
-| **类型检查** | tsrs（TypeScript 7 的 Rust 移植）；`apps/web` 另留 `typescript`，因为 `next build` 只认它的 `tsc` 命令 |
+| **构建** | Turborepo；web 用 `vite build`，产物由 srvx 在 Node 上运行，backend 用 `bun build`，CLI 用 tsdown 打包 |
+| **类型检查** | tsrs（TypeScript 7 的 Rust 移植） |
 | **Redis 客户端** | ioredis，版本范围跟随 `@hocuspocus/extension-redis` 的依赖，不单独升级 |
 
 ## 目录结构
@@ -40,20 +40,22 @@ flowpocus/
 │   │       └── lib/
 │   │           └── logger.ts
 │   ├── cli/                         # 只调用 server contract 的 agent CLI
-│   └── web/                         # Next.js 前端
-│       ├── app/
-│       │   ├── page.tsx             # 首页
-│       │   └── canvas/
-│       │       ├── page.tsx         # 重定向到 /canvas/showcase
-│       │       └── [id]/page.tsx    # 画布页
-│       ├── components/
-│       │   ├── providers.tsx        # next-themes
-│       │   └── canvas/
-│       │       └── canvas-editor.tsx
-│       ├── hooks/collaboration/     # Yjs 协同 hook
-│       │   ├── use-yjs-collaboration.ts
-│       │   └── types.ts
-│       └── lib/auth.ts              # 开发用 mock token
+│   └── web/                         # TanStack Start 前端
+│       └── src/
+│           ├── router.tsx           # 路由配置，查询参数按纯字符串读写（?user=1 不会变成数字）
+│           ├── routeTree.gen.ts     # 由 Vite 插件生成并提交，不手改
+│           ├── routes/
+│           │   ├── __root.tsx       # HTML 外壳、主题、404
+│           │   ├── index.tsx        # 首页
+│           │   ├── canvas.index.tsx # 重定向到 /canvas/showcase
+│           │   └── canvas.$canvasId.tsx # 画布页
+│           ├── styles/app.css       # 引入 packages/ui 的主题并设定字体
+│           ├── components/canvas/
+│           │   └── canvas-editor.tsx
+│           ├── hooks/collaboration/ # Yjs 协同 hook
+│           │   ├── use-yjs-collaboration.ts
+│           │   └── types.ts
+│           └── lib/auth.ts          # 开发用 mock token
 └── packages/
     ├── canvas/                      # React Flow 节点、插件与 hooks
     │   └── src/

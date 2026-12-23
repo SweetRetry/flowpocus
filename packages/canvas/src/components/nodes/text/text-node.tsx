@@ -1,5 +1,3 @@
-"use client"
-
 import type { Node, NodeProps } from "@xyflow/react"
 import { useReactFlow } from "@xyflow/react"
 import { memo, useCallback } from "react"

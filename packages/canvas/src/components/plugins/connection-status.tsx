@@ -1,5 +1,3 @@
-"use client"
-
 import { cn } from "../../lib/utils"
 import type { ConnectionStatus, UserPresence } from "../../types/collaboration"
 import { PresenceAvatar } from "./presence-avatar"

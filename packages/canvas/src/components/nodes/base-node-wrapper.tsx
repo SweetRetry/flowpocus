@@ -1,5 +1,3 @@
-"use client"
-
 import { Handle, NodeResizer, type NodeResizerProps, Position } from "@xyflow/react"
 import { type ReactNode, useCallback, useRef } from "react"
 import { useFocusModeActions } from "../../hooks/use-focus-mode"

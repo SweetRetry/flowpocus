@@ -1,5 +1,3 @@
-"use client"
-
 import { Button } from "@workspace/ui/components/button"
 import { ImageIcon, Redo2Icon, TypeIcon, Undo2Icon, VideoIcon } from "lucide-react"
 

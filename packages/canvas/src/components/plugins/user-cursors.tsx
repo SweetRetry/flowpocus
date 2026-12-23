@@ -1,5 +1,3 @@
-"use client"
-
 import { useViewportStore, ViewportPortal } from "@xyflow/react"
 import type { UserPresence } from "../../types/collaboration"
 import { PresenceAvatar } from "./presence-avatar"

@@ -1,5 +1,3 @@
-"use client"
-
 import { useFocusModeStore } from "../stores/focus-mode-store"
 
 /** Node components use this - only subscribes to actions, no re-renders on state change */

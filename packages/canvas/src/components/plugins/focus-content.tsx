@@ -1,5 +1,3 @@
-"use client"
-
 import { useReactFlow } from "@xyflow/react"
 import { useFocusModeState } from "../../hooks/use-focus-mode"
 import { FocusImageContent } from "../nodes/image"

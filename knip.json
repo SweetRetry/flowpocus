@@ -2,12 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     "apps/*": {},
-    "apps/web": {
-      "ignoreDependencies": ["@tailwindcss/postcss"]
-    },
     "packages/*": {}
   },
-  "ignoreDependencies": ["postcss-load-config"],
   "ignoreExportsUsedInFile": {
     "interface": true,
     "type": true

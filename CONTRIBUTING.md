@@ -10,7 +10,8 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 ### Prerequisites
 
-- Node.js >= 24 (see `.node-version`)
+- Node.js >= 26 (see `.node-version`)
+- Bun 1.5+ (see `.bun-version`) for the backend
 - pnpm 12 (pinned in `packageManager`)
 
 ### Development Setup
@@ -116,8 +117,8 @@ pnpm build
 ```
 flowpocus/
 ├── apps/
-│   ├── web/          # Next.js frontend
-│   ├── backend/      # Hono + Hocuspocus backend
+│   ├── web/          # TanStack Start frontend
+│   ├── backend/      # Elysia on Bun + Hocuspocus backend
 │   └── cli/          # Agent-facing CLI
 ├── packages/
 │   ├── commands/     # Shared Zod command contracts

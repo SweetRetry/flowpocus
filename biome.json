@@ -7,7 +7,11 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**/*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc}", "!**/next-env.d.ts", "!**/drizzle/meta"]
+    "includes": [
+      "**/*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc}",
+      "!**/routeTree.gen.ts",
+      "!**/drizzle/meta"
+    ]
   },
   "formatter": {
     "enabled": true,

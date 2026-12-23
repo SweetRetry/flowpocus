@@ -1,5 +1,3 @@
-"use client"
-
 import { useReactFlow } from "@xyflow/react"
 import { AnimatePresence, motion } from "motion/react"
 import { useCallback, useEffect, useMemo, useState } from "react"

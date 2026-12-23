@@ -9,10 +9,6 @@ function json(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] }
 }
 
-/**
- * Map domain errors to tool errors so the model can read and correct them.
- * Anything else is a server fault and propagates as a JSON-RPC error.
- */
 async function run(fn: () => Promise<unknown>): Promise<CallToolResult> {
   try {
     return json(await fn())
@@ -27,11 +23,6 @@ async function run(fn: () => Promise<unknown>): Promise<CallToolResult> {
   }
 }
 
-/**
- * Build a fresh MCP server. The transport is stateless, so each HTTP request gets its own.
- * Command tools are generated from the shared contracts; execution goes through the same
- * server-owned path as the HTTP command route.
- */
 export function createMcpServer(): McpServer {
   const server = new McpServer({ name: "flowpocus", version: "0.0.1" })
 

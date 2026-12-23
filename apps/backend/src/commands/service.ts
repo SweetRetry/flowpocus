@@ -7,6 +7,7 @@ import {
 import { type CanvasEdge, type CanvasNode, canvases, db } from "@workspace/database"
 import { eq } from "drizzle-orm"
 import type * as Y from "yjs"
+import { z } from "zod"
 import { routeCanvas } from "../collaboration"
 import {
   CanvasCommandError,
@@ -22,6 +23,24 @@ interface CanvasDocument {
   edges: CanvasEdge[]
 }
 
+const ownerDocumentSchema = z.object({
+  nodes: z.array(
+    z.looseObject({
+      id: z.string(),
+      position: z.object({ x: z.number(), y: z.number() }),
+      data: z.record(z.string(), z.unknown()),
+    })
+  ),
+  edges: z.array(z.looseObject({ id: z.string(), source: z.string(), target: z.string() })),
+})
+
+const ownerFailureSchema = z.object({
+  status: z.literal([400, 404, 409, 500, 503]).catch(500),
+  error: z
+    .object({ code: z.string(), message: z.string(), details: z.unknown().optional() })
+    .catch({ code: "OWNER_ERROR", message: "Canvas owner failed the request" }),
+})
+
 async function routeOrFail(canvasId: string) {
   const route = await routeCanvas(canvasId)
   if (route.kind === "unavailable") {
@@ -34,16 +53,16 @@ async function routeOrFail(canvasId: string) {
   return route
 }
 
-/**
- * Call the owner's public HTTP endpoint. Only the owner may open a direct
- * connection, so commands that land elsewhere run there instead.
- */
-async function callOwner(url: string, init?: RequestInit): Promise<unknown> {
+async function callOwner<T>(
+  schema: z.ZodType<T>,
+  url: string,
+  init?: Omit<RequestInit, "headers">
+): Promise<T> {
   let response: Response
   try {
     response = await fetch(url, {
       ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
+      headers: { "Content-Type": "application/json" },
     })
   } catch {
     throw new CanvasCommandError(
@@ -53,15 +72,15 @@ async function callOwner(url: string, init?: RequestInit): Promise<unknown> {
     )
   }
 
-  const body = (await response.json()) as {
-    error?: { code: string; message: string; details?: unknown }
-  }
+  const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    const error = body.error ?? { code: "OWNER_ERROR", message: "Canvas owner failed the request" }
-    const status = response.status as CanvasCommandError["status"]
+    const { status, error } = ownerFailureSchema.parse({
+      ...z.looseObject({}).catch({}).parse(body),
+      status: response.status,
+    })
     throw new CanvasCommandError(error.code, status, error.message, error.details)
   }
-  return body
+  return schema.parse(body)
 }
 
 async function withCanvas<T>(
@@ -80,8 +99,9 @@ async function withCanvas<T>(
 
   const connection = await hocuspocus.openDirectConnection(canvasId, { actor })
   try {
-    // The connection keeps its document loaded, so it is in the registry
-    return await fn(connection, hocuspocus.documents.get(canvasId) as Document)
+    const document = hocuspocus.documents.get(canvasId)
+    if (!document) throw new CanvasCommandError("COMMAND_FAILED", 500, "Canvas did not load")
+    return await fn(connection, document)
   } finally {
     await connection.disconnect()
   }
@@ -107,11 +127,11 @@ export async function executeCanvasCommand(
 ): Promise<CanvasCommandReceipt> {
   const route = await routeOrFail(canvasId)
   if (route.kind === "remote") {
-    const receipt = await callOwner(`${route.url}/api/commands/${encodeURIComponent(canvasId)}`, {
-      method: "POST",
-      body: JSON.stringify(request),
-    })
-    return canvasCommandReceiptSchema.parse(receipt)
+    return callOwner(
+      canvasCommandReceiptSchema,
+      `${route.url}/api/commands/${encodeURIComponent(canvasId)}`,
+      { method: "POST", body: JSON.stringify(request) }
+    )
   }
 
   return withCanvas(
@@ -137,16 +157,13 @@ export async function executeCanvasCommand(
   )
 }
 
-/**
- * Read the live Y.Doc state, which can be ahead of the debounced JSON read model.
- */
 export async function readCanvasDocument(canvasId: string): Promise<CanvasDocument> {
   const route = await routeOrFail(canvasId)
   if (route.kind === "remote") {
-    // Same backend version on both ends; the owner shaped this from its own Y.Doc
-    return (await callOwner(
+    return callOwner(
+      ownerDocumentSchema,
       `${route.url}/api/canvases/${encodeURIComponent(canvasId)}/document`
-    )) as CanvasDocument
+    )
   }
 
   return withCanvas(route.hocuspocus, canvasId, { type: "server-read" }, (connection) =>

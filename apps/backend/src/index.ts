@@ -12,21 +12,20 @@ const logger = createLogger("server")
 
 initializeHocuspocus()
 
-/** Where a client socket's frames go once the canvas owner is known. */
 interface Peer {
   send(data: Uint8Array): void
   close(code: number, reason: string): void
 }
 
-/**
- * One entry per open client socket. Locating the owner is async, so frames that
- * arrive before it resolves chain on the promise and keep their order.
- */
+const UNSENDABLE_CLOSE_CODES = new Set([1005, 1006])
+const SERVER_ERROR_CLOSE_CODE = 1011
+
 const peers = new WeakMap<WebSocketLike, Promise<Peer>>()
 
+const dropFrameOfFailedPeer = () => undefined
+
 function forward(socket: WebSocketLike, use: (peer: Peer) => void) {
-  // A failed relay already closed the client socket; drop whatever was queued behind it
-  peers.get(socket)?.then(use, () => {})
+  peers.get(socket)?.then(use, dropFrameOfFailedPeer)
 }
 
 async function openPeer(
@@ -41,13 +40,12 @@ async function openPeer(
   }
 
   if (route.kind === "unavailable") {
-    socket.close(1011, "Collaboration server not initialized")
+    socket.close(SERVER_ERROR_CLOSE_CODE, "Collaboration server not initialized")
     throw new Error("Collaboration server not initialized")
   }
 
   logger.debug({ canvasId }, "WebSocket connection opened")
 
-  // Hocuspocus 4 accepts Bun's ServerWebSocket and leaves message/close forwarding to the integration
   const connection = route.hocuspocus.handleConnection(socket, request, {
     documentName: canvasId,
     token,
@@ -58,11 +56,6 @@ async function openPeer(
   }
 }
 
-/**
- * Pipe a client socket to the canvas owner's collaboration endpoint, so any
- * instance can accept a connection without loading a second copy of the Y.Doc.
- * Resolves once the upstream socket is open, so queued frames flush in order.
- */
 function relayToOwner(
   socket: WebSocketLike,
   ownerUrl: string,
@@ -83,22 +76,21 @@ function relayToOwner(
       })
     )
     upstream.addEventListener("message", (event) => {
-      socket.send(new Uint8Array(event.data as ArrayBuffer))
+      const frame: unknown = event.data
+      if (frame instanceof ArrayBuffer) socket.send(new Uint8Array(frame))
     })
     upstream.addEventListener("close", (event) => {
-      // 1005/1006 are reserved for "no status" and may not be sent; report them as a server error
-      const code = event.code === 1005 || event.code === 1006 ? 1011 : event.code
+      const code = UNSENDABLE_CLOSE_CODES.has(event.code) ? SERVER_ERROR_CLOSE_CODE : event.code
       socket.close(code, event.reason)
     })
     upstream.addEventListener("error", () => {
       logger.warn({ target: target.pathname }, "Canvas owner unreachable")
-      socket.close(1011, "Canvas owner unreachable")
+      socket.close(SERVER_ERROR_CLOSE_CODE, "Canvas owner unreachable")
       reject(new Error("Canvas owner unreachable"))
     })
   })
 }
 
-// Elysia shares the port by default, which would split traffic with a stray second instance
 const app = new Elysia({ serve: { reusePort: false } })
   .use(cors())
   .use(
@@ -125,13 +117,15 @@ const app = new Elysia({ serve: { reusePort: false } })
   .ws("/collaboration/:canvasId", {
     detail: { summary: "WebSocket endpoint for real-time collaboration" },
     open(ws) {
-      const { params, query, request } = ws.data
-      const token = query.token ?? request.headers.get("Authorization") ?? undefined
+      const { params, request } = ws.data
+      const token =
+        new URL(request.url).searchParams.get("token") ??
+        request.headers.get("Authorization") ??
+        undefined
       const peer = openPeer(ws.raw, request, params.canvasId, token)
-      // Close with 1011 so the client reconnects; a socket the relay already closed ignores it
       peer.catch((error: unknown) => {
         logger.warn({ canvasId: params.canvasId, error: String(error) }, "Could not open canvas")
-        ws.raw.close(1011, "Could not open canvas")
+        ws.raw.close(SERVER_ERROR_CLOSE_CODE, "Could not open canvas")
       })
       peers.set(ws.raw, peer)
     },
@@ -146,7 +140,6 @@ const app = new Elysia({ serve: { reusePort: false } })
   })
   .get("/", () => ({ message: "Flowpocus API", version: "0.0.1" }))
 
-// Export app type for API client type inference
 export type AppType = typeof app
 
 const PORT = Number(process.env.PORT) || 3001
@@ -158,7 +151,6 @@ app.listen(PORT, (server) => {
   logger.info(`WebSocket collaboration at ws://localhost:${server.port}/collaboration/{canvasId}`)
 })
 
-// Graceful shutdown
 async function shutdown() {
   logger.info("Shutting down...")
 
@@ -167,8 +159,17 @@ async function shutdown() {
 
   await app.stop()
   logger.info("Shutdown complete")
-  process.exit(0)
 }
 
-process.on("SIGINT", shutdown)
-process.on("SIGTERM", shutdown)
+function exitAfterShutdown() {
+  shutdown().then(
+    () => process.exit(0),
+    (error: unknown) => {
+      logger.error({ error: String(error) }, "Shutdown failed")
+      process.exit(1)
+    }
+  )
+}
+
+process.on("SIGINT", exitAfterShutdown)
+process.on("SIGTERM", exitAfterShutdown)

@@ -1,8 +1,8 @@
 import { z } from "zod"
 
 const positionSchema = z.object({
-  x: z.number().finite(),
-  y: z.number().finite(),
+  x: z.number(),
+  y: z.number(),
 })
 
 const dimensionsSchema = {
@@ -47,16 +47,13 @@ export const canvasCommandDefinitions = {
 export type CanvasCommandName = keyof typeof canvasCommandDefinitions
 export type CreateNodeInput = z.infer<typeof createNodeInputSchema>
 
-/** How the caller appears to people watching the canvas while its command runs. */
 export const canvasAgentSchema = z.object({
   name: z.string().min(1).max(40),
   color: z
     .string()
     .regex(/^#[0-9a-f]{6}$/i)
     .optional(),
-  /** Model the agent runs on, such as "deepseek-v4". Self-declared, not verified. */
   model: z.string().min(1).max(80).optional(),
-  /** HTTPS image the agent claims as its avatar. Self-declared, not verified. */
   avatarUrl: z
     .url({ protocol: /^https$/ })
     .max(2048)
@@ -84,14 +81,15 @@ export type CanvasAgent = z.infer<typeof canvasAgentSchema>
 export type CanvasCommandRequest = z.infer<typeof canvasCommandRequestSchema>
 export type CanvasCommandReceipt = z.infer<typeof canvasCommandReceiptSchema>
 
+const definitionsByName = new Map(Object.entries(canvasCommandDefinitions))
+
 export function getCanvasCommandDefinition(name: string) {
-  return canvasCommandDefinitions[name as CanvasCommandName]
+  return definitionsByName.get(name)
 }
 
 export interface CanvasCommandDefinitionSummary {
   name: string
   description: string
-  /** JSON Schema document; kept structural so route types stay portable. */
   inputSchema: Record<string, unknown>
 }
 

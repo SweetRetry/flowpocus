@@ -55,23 +55,30 @@ function normalizeServerUrl(value: string): string {
 function parseOptions<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value)
   if (!parsed.success) {
-    throw new CliError("INVALID_OPTIONS", "Invalid CLI options", parsed.error.flatten())
+    throw new CliError("INVALID_OPTIONS", "Invalid CLI options", z.flattenError(parsed.error))
   }
 
   return parsed.data
 }
 
-async function requestJson(serverUrl: string, path: string, init?: RequestInit): Promise<unknown> {
+function toCliError(error: unknown): CliError {
+  if (error instanceof CliError) return error
+  if (error instanceof CommanderError) return new CliError("INVALID_ARGUMENTS", error.message)
+  return new CliError("CLI_FAILED", error instanceof Error ? error.message : String(error))
+}
+
+async function requestJson(
+  serverUrl: string,
+  path: string,
+  init?: Omit<RequestInit, "headers">
+): Promise<unknown> {
   const normalizedServerUrl = normalizeServerUrl(serverUrl)
   let response: Response
 
   try {
     response = await fetch(`${normalizedServerUrl}${path}`, {
       ...init,
-      headers: {
-        "content-type": "application/json",
-        ...init?.headers,
-      },
+      headers: { "content-type": "application/json" },
     })
   } catch (error) {
     throw new CliError(
@@ -232,21 +239,7 @@ program.parseAsync().catch((error: unknown) => {
     return
   }
 
-  const cliError =
-    error instanceof CliError
-      ? error
-      : error instanceof CommanderError
-        ? new CliError("INVALID_ARGUMENTS", error.message)
-        : new CliError("CLI_FAILED", error instanceof Error ? error.message : String(error))
-
-  process.stderr.write(
-    `${JSON.stringify({
-      error: {
-        code: cliError.code,
-        message: cliError.message,
-        details: cliError.details,
-      },
-    })}\n`
-  )
+  const { code, message, details } = toCliError(error)
+  process.stderr.write(`${JSON.stringify({ error: { code, message, details } })}\n`)
   process.exitCode = 1
 })

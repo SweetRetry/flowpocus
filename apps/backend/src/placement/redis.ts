@@ -5,11 +5,6 @@ import type { Cluster } from "./types"
 
 const logger = createLogger("redis")
 
-/**
- * Every instance serves every canvas locally; copies on different instances
- * stay in sync over Redis Pub/Sub, and the extension's Redlock serialises
- * stores. No forwarding, so placement always answers "local".
- */
 export function createRedisCluster({
   redisUrl,
   instanceId,
@@ -33,7 +28,6 @@ export function createRedisCluster({
     placement: {
       route: async () => ({ kind: "local" }),
       acquire: async () => true,
-      // The extension's Redlock serialises stores across instances
       fence: () => undefined,
       release: async () => {},
       close: () => extension.onDestroy(),

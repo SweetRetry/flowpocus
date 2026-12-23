@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, describe, it, mock } from "node:test"
-import { type Connection, Document } from "@hocuspocus/server"
+import { Connection, Document } from "@hocuspocus/server"
+import { z } from "zod"
 import { executeCanvasCommandInDocument, planCommandFocus } from "./canvas-command"
 import { openAgentPresence } from "./presence"
 
@@ -8,21 +9,20 @@ const agent = { name: "Claude", color: "#d97706" }
 
 const documents: Document[] = []
 
-/** A Document's awareness interval keeps the process alive until its awareness is destroyed. */
 function createDocument() {
   const document = new Document("canvas-1")
   documents.push(document)
   return document
 }
 
-/** The part of a connection the awareness broadcast touches. */
-const viewer = () =>
-  ({ messageAddress: "canvas-1", send: () => undefined }) as unknown as Connection
+function connectViewer(document: Document) {
+  const socket = { readyState: 1, send: () => undefined, close: () => undefined }
+  return new Connection(socket, new Request("http://localhost"), document, "viewer", {})
+}
 
-/** Let pending continuations run; setImmediate is not mocked. */
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-function agentStates(document: Document) {
+function agentStates(document: Document): Record<string, unknown>[] {
   return [...document.awareness.getStates().values()]
 }
 
@@ -46,7 +46,7 @@ describe("openAgentPresence", () => {
 
   it("光标从入场点滑向目标，落笔后选中新节点，并在停留后离场", async () => {
     const document = createDocument()
-    document.addConnection(viewer())
+    connectViewer(document)
     const presence = openAgentPresence(document, "canvas-1", agent)
     assert.ok(presence)
 
@@ -80,7 +80,7 @@ describe("openAgentPresence", () => {
 
   it("再次出现的 agent 沿用同一个光标，不重新入场", async () => {
     const document = createDocument()
-    document.addConnection(viewer())
+    connectViewer(document)
     const first = openAgentPresence(document, "canvas-1", agent)
     const pending = first?.approach({ x: 0, y: 0 }, "Creating text node")
     mock.timers.tick(60)
@@ -103,9 +103,13 @@ describe("agent identity", () => {
   beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }))
   afterEach(() => mock.timers.reset())
 
+  async function colorOf(agent: Parameters<typeof openAgentPresence>[2]) {
+    return z.object({ color: z.string() }).parse(await userOf(agent)).color
+  }
+
   async function userOf(agent: Parameters<typeof openAgentPresence>[2]) {
     const document = createDocument()
-    document.addConnection(viewer())
+    connectViewer(document)
     const presence = openAgentPresence(document, "canvas-1", agent)
     const pending = presence?.approach({ x: 0, y: 0 }, "Creating text node")
     mock.timers.tick(60)
@@ -129,11 +133,8 @@ describe("agent identity", () => {
   })
 
   it("显式颜色优先于型号家族，未知型号用默认色", async () => {
-    assert.equal(
-      (await userOf({ name: "Bot", model: "gpt-5", color: "#112233" }))?.color,
-      "#112233"
-    )
-    assert.equal((await userOf({ name: "Mystery" }))?.color, "#8b5cf6")
+    assert.equal(await colorOf({ name: "Bot", model: "gpt-5", color: "#112233" }), "#112233")
+    assert.equal(await colorOf({ name: "Mystery" }), "#8b5cf6")
   })
 })
 

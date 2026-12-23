@@ -18,7 +18,8 @@ const LOG_LEVELS: Record<LogLevel, number> = {
   error: 3,
 }
 
-const currentLevel = LOG_LEVELS[(process.env.LOG_LEVEL as LogLevel) ?? "info"]
+const currentLevel =
+  new Map(Object.entries(LOG_LEVELS)).get(process.env.LOG_LEVEL ?? "info") ?? LOG_LEVELS.info
 
 function formatMessage(
   level: LogLevel,

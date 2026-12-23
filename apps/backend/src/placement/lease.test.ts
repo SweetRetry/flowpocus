@@ -3,10 +3,10 @@ import { after, beforeEach, describe, it } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { canvases, canvasLeases } from "@workspace/database"
 import { and, eq, sql } from "drizzle-orm"
-import { useTestDatabase } from "../lib/test-database"
+import { createTestDatabase } from "../lib/test-database"
 
 process.env.LOG_LEVEL = "error"
-const { db, drop } = await useTestDatabase()
+const { db, drop } = await createTestDatabase()
 const { createLeasePlacement } = await import("./lease")
 after(drop)
 
@@ -22,7 +22,6 @@ function instance(id: string) {
   })
 }
 
-/** Lease time comes from the database clock, so tests expire a lease in the database. */
 async function expire(canvasId: string) {
   await db
     .update(canvasLeases)
@@ -30,7 +29,6 @@ async function expire(canvasId: string) {
     .where(eq(canvasLeases.canvasId, canvasId))
 }
 
-/** The persistence write shape used by the store hook: one UPDATE carrying the fence. */
 async function fencedWrite(
   placement: ReturnType<typeof instance>,
   canvasId: string,
@@ -111,12 +109,10 @@ describe("createLeasePlacement", () => {
     const b = instance("b")
     await a.acquire("canvas-1")
 
-    // A stalls past the ttl without renewing; B takes over, edits, persists
     await expire("canvas-1")
     await b.acquire("canvas-1")
     assert.equal(await fencedWrite(b, "canvas-1", "state from b"), true)
 
-    // A wakes up and runs the write it was about to make
     assert.equal(await fencedWrite(a, "canvas-1", "stale state from a"), false)
     const row = await db.query.canvases.findFirst({
       where: eq(canvases.id, "canvas-1"),
@@ -130,12 +126,10 @@ describe("createLeasePlacement", () => {
     const a = instance("a")
     await a.acquire("canvas-1")
 
-    // Another connection is mid-takeover: lease row changed, not yet committed
     const takeover = await db.$client.connect()
     await takeover.query("BEGIN")
     await takeover.query("UPDATE canvas_leases SET owner_id = 'b' WHERE canvas_id = 'canvas-1'")
 
-    // A's store starts against a snapshot that still says A owns the canvas
     const write = fencedWrite(a, "canvas-1", "stale state from a")
     const settledEarly = await Promise.race([write.then(() => true), sleep(200, false)])
 
@@ -165,11 +159,9 @@ describe("createLeasePlacement", () => {
     const b = instance("b")
     await a.acquire("canvas-1")
 
-    // A new client lands on A while A is unloading the canvas's previous session
     assert.deepEqual(await a.route("canvas-1"), { kind: "local" })
     await a.release("canvas-1")
 
-    // Another client lands on B before A's load claims the lease
     assert.deepEqual(await b.route("canvas-1"), { kind: "remote", url: "http://a:3001" })
     assert.equal(await a.acquire("canvas-1"), true)
     await Promise.all([a.close(), b.close()])

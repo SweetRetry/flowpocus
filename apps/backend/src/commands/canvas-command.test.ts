@@ -20,7 +20,8 @@ describe("executeCanvasCommandInDocument", () => {
 
     const receipt = executeCanvasCommandInDocument(document, "canvas-1", request)
 
-    const nodeId = receipt.result.nodeId as string
+    const { nodeId } = receipt.result
+    assert.ok(typeof nodeId === "string")
     assert.equal(receipt.replayed, false)
     assert.match(nodeId, /^[0-9A-Za-z]{8}$/)
     assert.deepEqual(document.getMap("nodes").get(nodeId), {
@@ -60,6 +61,17 @@ describe("executeCanvasCommandInDocument", () => {
           input: { ...request.input, content: "Different" },
         }),
       (error) => error instanceof CanvasCommandError && error.code === "COMMAND_ID_CONFLICT"
+    )
+  })
+
+  it("与 Object 内建属性同名的命令按未知命令拒绝", () => {
+    assert.throws(
+      () =>
+        executeCanvasCommandInDocument(new Y.Doc(), "canvas-1", {
+          ...request,
+          name: "constructor",
+        }),
+      (error) => error instanceof CanvasCommandError && error.code === "COMMAND_NOT_FOUND"
     )
   })
 })

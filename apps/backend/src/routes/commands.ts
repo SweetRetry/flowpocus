@@ -1,5 +1,6 @@
 import { canvasCommandRequestSchema, listCanvasCommandDefinitions } from "@workspace/commands"
 import { Elysia } from "elysia"
+import { z } from "zod"
 import { CanvasCommandError, executeCanvasCommand } from "../commands"
 
 export const commandRoutes = new Elysia({ prefix: "/api/commands" })
@@ -22,7 +23,7 @@ export const commandRoutes = new Elysia({ prefix: "/api/commands" })
           error: {
             code: "INVALID_REQUEST",
             message: "Invalid command request",
-            details: parsed.error.flatten(),
+            details: z.flattenError(parsed.error),
           },
         })
       }
@@ -38,6 +39,5 @@ export const commandRoutes = new Elysia({ prefix: "/api/commands" })
         throw error
       }
     },
-    // Read the body ourselves so malformed JSON maps to INVALID_JSON instead of Elysia's parse error
     { parse: "none" }
   )

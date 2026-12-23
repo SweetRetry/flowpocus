@@ -2,7 +2,7 @@ import crypto from "node:crypto"
 import { Database } from "@hocuspocus/extension-database"
 import type { Extension } from "@hocuspocus/server"
 import { Hocuspocus } from "@hocuspocus/server"
-import { canvases, db } from "@workspace/database"
+import { type CanvasEdge, type CanvasNode, canvases, db } from "@workspace/database"
 import { and, eq, sql } from "drizzle-orm"
 import * as Y from "yjs"
 import { createLogger } from "../lib/logger"
@@ -22,11 +22,6 @@ const instanceUrl =
 let hocuspocus: Hocuspocus | null = null
 let placement: CanvasPlacement | null = null
 
-/**
- * Keeps this instance the single owner of every document it loads.
- * Listed before Database so a load claims the lease before fetching state.
- * Stores are fenced inside the persistence UPDATE itself.
- */
 function ownershipExtension(placement: CanvasPlacement): Extension {
   return {
     async onLoadDocument({ documentName }) {
@@ -35,15 +30,14 @@ function ownershipExtension(placement: CanvasPlacement): Extension {
       }
     },
     async afterUnloadDocument({ instance, documentName }) {
-      // A client that arrived during the unload may already be reloading the canvas
-      if (instance.documents.has(documentName) || instance.loadingDocuments.has(documentName))
-        return
+      const isReopened =
+        instance.documents.has(documentName) || instance.loadingDocuments.has(documentName)
+      if (isReopened) return
       await placement.release(documentName)
     },
   }
 }
 
-/** One statement, so clients opening a new canvas together cannot collide on the insert. */
 async function createCanvasIfMissing(canvasId: string) {
   try {
     const created = await db
@@ -58,22 +52,14 @@ async function createCanvasIfMissing(canvasId: string) {
   }
 }
 
-/**
- * Create Hocuspocus server instance with all extensions
- */
 function createHocuspocusInstance(
   placement: CanvasPlacement,
   clusterExtensions: Extension[]
 ): Hocuspocus {
   const extensions: Extension[] = [ownershipExtension(placement), ...clusterExtensions]
 
-  // Database extension for persistence with dual-write strategy
   extensions.push(
     new Database({
-      /**
-       * Fetch CRDT state from database
-       * Returns binary Yjs update for document initialization
-       */
       fetch: async ({ documentName }) => {
         const canvasId = documentName
         logger.debug({ canvasId }, "Fetching canvas state")
@@ -96,37 +82,28 @@ function createHocuspocusInstance(
         }
       },
 
-      /**
-       * Store CRDT state with dual-write (JSON + Binary)
-       * Implements CQRS-lite pattern for read/write separation
-       */
       store: async ({ documentName, state }) => {
         const canvasId = documentName
         logger.debug({ canvasId, stateSize: state.length }, "Storing canvas state")
 
         try {
-          // Create a copy to avoid modification during processing
           const stateCopy = new Uint8Array(state)
 
-          // Decode Yjs state to extract nodes/edges for read model
           const ydoc = new Y.Doc()
           Y.applyUpdate(ydoc, stateCopy)
 
-          const nodesMap = ydoc.getMap("nodes")
-          const edgesMap = ydoc.getMap("edges")
+          const nodesMap = ydoc.getMap<CanvasNode>("nodes")
+          const edgesMap = ydoc.getMap<CanvasEdge>("edges")
 
-          // Convert YMap to array for JSON storage
           const nodes = Array.from(nodesMap.values())
           const edges = Array.from(edgesMap.values())
 
-          // Atomic dual-write: JSON (read model) + Binary (write model)
           const stored = await db
             .update(canvases)
             .set({
-              nodes: nodes as typeof canvases.$inferSelect.nodes,
-              edges: edges as typeof canvases.$inferSelect.edges,
+              nodes,
+              edges,
               yjsUpdate: Buffer.from(stateCopy),
-              // Monotonic revision counter, not a lock: state is the full merged doc
               version: sql`${canvases.version} + 1`,
               updatedAt: new Date(),
             })
@@ -134,8 +111,6 @@ function createHocuspocusInstance(
             .returning({ id: canvases.id })
 
           if (stored.length === 0) {
-            // Lease lost to another instance (or canvas deleted). The new owner loaded from the
-            // database; clients still connected here carry these edits over when they reconnect.
             logger.warn(
               { canvasId, instanceId },
               "Store skipped: this instance no longer owns the canvas"
@@ -159,12 +134,10 @@ function createHocuspocusInstance(
     name: "flowpocus-collaboration",
     quiet: true,
 
-    // Connection settings
-    timeout: 30000, // 30s connection timeout
+    timeout: 30000,
 
-    // Debounce settings for write-behind persistence
-    debounce: 3000, // Wait 3s of inactivity before persisting
-    maxDebounce: 15000, // Force persist after 15s max
+    debounce: 3000,
+    maxDebounce: 15000,
 
     onAuthenticate: async ({ token, documentName }): Promise<AuthContext> => {
       const user = authenticate(token)
@@ -173,27 +146,14 @@ function createHocuspocusInstance(
       return { user }
     },
 
-    /**
-     * Connection established handler
-     * Useful for logging and metrics
-     */
-    onConnect: async ({ documentName, socketId, context }) => {
-      const auth = context as AuthContext | undefined
-      logger.info({ socketId, canvasId: documentName, userId: auth?.user?.id }, "Client connected")
+    onConnect: async ({ documentName, socketId }) => {
+      logger.info({ socketId, canvasId: documentName }, "Client connected")
     },
 
-    /**
-     * Disconnection handler
-     * Cleanup and logging
-     */
     onDisconnect: async ({ documentName, socketId }) => {
       logger.debug({ socketId, canvasId: documentName }, "Client disconnected")
     },
 
-    /**
-     * Document load handler
-     * Called when a document is first loaded into memory
-     */
     onLoadDocument: async ({ document, documentName }) => {
       logger.debug(
         { canvasId: documentName, clientsCount: document.getConnectionsCount() },
@@ -201,10 +161,6 @@ function createHocuspocusInstance(
       )
     },
 
-    /**
-     * Document unload handler (memory cleanup)
-     * Called when all clients disconnect and document is removed from memory
-     */
     afterUnloadDocument: async ({ documentName }) => {
       logger.debug({ canvasId: documentName }, "Document unloaded from memory")
     },
@@ -230,10 +186,6 @@ export function initializeHocuspocus(): void {
   logger.info({ mode, instanceId, instanceUrl }, "Hocuspocus server initialized")
 }
 
-/**
- * The only way to reach the Hocuspocus instance: asking for it claims the canvas first,
- * so no caller can load a second copy of a document another instance owns.
- */
 export type CanvasRoute =
   | { kind: "local"; hocuspocus: Hocuspocus }
   | { kind: "remote"; url: string }
@@ -245,17 +197,12 @@ export async function routeCanvas(canvasId: string): Promise<CanvasRoute> {
   return hocuspocus ? { kind: "local", hocuspocus } : { kind: "unavailable" }
 }
 
-/**
- * Graceful shutdown
- */
 export async function shutdownHocuspocus(): Promise<void> {
   if (!hocuspocus) return
 
   logger.info("Initiating Hocuspocus shutdown...")
 
   try {
-    // Closing the last connection stores and unloads each document; wait for that
-    // before releasing leases, or the stores would find the lease gone and skip
     hocuspocus.closeConnections()
     hocuspocus.flushPendingStores()
     const deadline = Date.now() + 5000

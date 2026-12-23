@@ -1,10 +1,6 @@
 /**
- * Authentication module
+ * Development mock sessions. The backend rejects these tokens in production.
  *
- * Production architecture with development mock support.
- * In production, integrate with your auth provider (Supabase, Auth0, Clerk, etc.)
- *
- * Development usage:
  *   /canvas/xxx              → Auto-generated user (persisted in localStorage)
  *   /canvas/xxx?user=alice   → Mock user "alice" (for multi-user testing)
  *   /canvas/xxx?user=bob     → Mock user "bob" (open in another tab)

@@ -1,5 +1,6 @@
 import type { ConnectionStatus, UserPresence } from "@workspace/canvas/types/collaboration"
 import type { Edge, Node } from "@xyflow/react"
+import type { ElementUpdate } from "./shared-elements"
 
 export type { ConnectionStatus, UserPresence }
 
@@ -51,10 +52,8 @@ export interface CollaborationState {
  * Collaboration hook actions
  */
 export interface CollaborationActions {
-  /** Update nodes (from React Flow onChange) */
-  updateNodes: (nodes: Node[]) => void
-  /** Update edges (from React Flow onChange) */
-  updateEdges: (edges: Edge[]) => void
+  updateNodes: (update: ElementUpdate<Node>) => void
+  updateEdges: (update: ElementUpdate<Edge>) => void
   /** Undo last local change */
   undo: () => void
   /** Redo last undone local change */

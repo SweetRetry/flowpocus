@@ -97,13 +97,13 @@ export function CanvasEditor({
 
   // Node change handlers
   const onNodesChange: OnNodesChange = useCallback(
-    (changes) => updateNodes(changes.applyTo(nodes)),
-    [nodes, updateNodes]
+    (changes) => updateNodes((current) => changes.applyTo(current)),
+    [updateNodes]
   )
 
   const onEdgesChange: OnEdgesChange = useCallback(
-    (changes) => updateEdges(changes.applyTo(edges)),
-    [edges, updateEdges]
+    (changes) => updateEdges((current) => changes.applyTo(current)),
+    [updateEdges]
   )
 
   const onConnect: OnConnect = useCallback(
@@ -112,9 +112,9 @@ export function CanvasEditor({
         ...connection,
         id: createElementId(),
       }
-      updateEdges(addEdge(newEdge, edges))
+      updateEdges((current) => addEdge(newEdge, current))
     },
-    [edges, updateEdges]
+    [updateEdges]
   )
 
   // Selection and cursor handlers
@@ -143,24 +143,24 @@ export function CanvasEditor({
       position: getCenterPosition(),
       label: `Image ${nodes.length + 1}`,
     })
-    updateNodes([...nodes, node])
-  }, [nodes, updateNodes, getCenterPosition])
+    updateNodes((current) => [...current, node])
+  }, [nodes.length, updateNodes, getCenterPosition])
 
   const handleAddVideoNode = useCallback(() => {
     const node = createVideoNode({
       position: getCenterPosition(),
       label: `Video ${nodes.length + 1}`,
     })
-    updateNodes([...nodes, node])
-  }, [nodes, updateNodes, getCenterPosition])
+    updateNodes((current) => [...current, node])
+  }, [nodes.length, updateNodes, getCenterPosition])
 
   const handleAddTextNode = useCallback(() => {
     const node = createTextNode({
       position: getCenterPosition(),
       label: `Text ${nodes.length + 1}`,
     })
-    updateNodes([...nodes, node])
-  }, [nodes, updateNodes, getCenterPosition])
+    updateNodes((current) => [...current, node])
+  }, [nodes.length, updateNodes, getCenterPosition])
 
   return (
     <div className="relative h-full w-full">

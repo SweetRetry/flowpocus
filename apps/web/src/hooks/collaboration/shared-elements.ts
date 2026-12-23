@@ -12,6 +12,9 @@ type CanvasElement = LocalViewState & { id: string }
 
 type SharedElement<T extends CanvasElement> = Omit<T, keyof LocalViewState>
 
+/** Derives the next elements from the current ones, as a React state updater does. */
+export type ElementUpdate<T extends CanvasElement> = (current: T[]) => T[]
+
 export type SharedElements<T extends CanvasElement> = Y.Map<SharedElement<T>>
 
 function split<T extends CanvasElement>(element: T) {
@@ -19,11 +22,15 @@ function split<T extends CanvasElement>(element: T) {
   return { shared, local: { selected, dragging, resizing, measured } }
 }
 
-/** Makes the shared map match `elements`, touching only entries whose shared part changed. */
-export function writeSharedElements<T extends CanvasElement>(
+/**
+ * Runs the update on the live shared elements, never on React state, which can lag them.
+ * An element missing from its result was therefore removed by the update itself.
+ */
+export function updateSharedElements<T extends CanvasElement>(
   map: SharedElements<T>,
-  elements: T[]
+  update: ElementUpdate<T>
 ): void {
+  const elements = update(Array.from(map.values()) as T[])
   const ids = new Set(elements.map((element) => element.id))
   for (const id of map.keys()) {
     if (!ids.has(id)) map.delete(id)

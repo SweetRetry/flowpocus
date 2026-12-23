@@ -3,7 +3,7 @@ import { getRandomUserColor } from "@workspace/canvas/lib/colors"
 import type { Edge, Node } from "@xyflow/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as Y from "yjs"
-import { readSharedElements, type SharedElements, writeSharedElements } from "./shared-elements"
+import { type ElementUpdate, readSharedElements, updateSharedElements } from "./shared-elements"
 import type {
   CollaborationActions,
   CollaborationOptions,
@@ -44,7 +44,7 @@ const CURSOR_INTERVAL_MS = 40
  * const { nodes, edges, status, updateNodes, updateEdges, undo, redo } = useYjsCollaboration({
  *   serverUrl: "ws://localhost:3001/collaboration",
  *   canvasId: "my-canvas-id",
- *   token: "jwt-token",
+ *   token: session.token,
  *   user: { id: "user-1", name: "Alice" },
  * })
  * ```
@@ -68,7 +68,6 @@ export function useYjsCollaboration(
   const providerRef = useRef<HocuspocusProvider | null>(null)
   const undoManagerRef = useRef<Y.UndoManager | null>(null)
   const clientIdRef = useRef<string>(`client-${Date.now()}-${Math.random().toString(36).slice(2)}`)
-  const isLocalUpdateRef = useRef(false)
   const cursorTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
   const cursorSentAtRef = useRef(0)
 
@@ -82,56 +81,27 @@ export function useYjsCollaboration(
     [user]
   )
 
-  /**
-   * Sync Yjs maps to React Flow state
-   * Only called for remote changes (origin !== clientId)
-   */
-  const syncFromYjs = useCallback(() => {
-    if (!ydocRef.current) return
-
-    const nodesMap: SharedElements<Node> = ydocRef.current.getMap("nodes")
-    const edgesMap: SharedElements<Edge> = ydocRef.current.getMap("edges")
-
-    // Use requestAnimationFrame for smooth 60fps rendering
-    requestAnimationFrame(() => {
-      setNodes((current) => readSharedElements(nodesMap, current))
-      setEdges((current) => readSharedElements(edgesMap, current))
-    })
+  const showShared = useCallback((ydoc: Y.Doc) => {
+    setNodes((current) => readSharedElements<Node>(ydoc.getMap("nodes"), current))
+    setEdges((current) => readSharedElements<Edge>(ydoc.getMap("edges"), current))
   }, [])
 
-  /**
-   * Handle node changes from React Flow
-   */
-  const updateNodes = useCallback((newNodes: Node[]) => {
-    // Update React state immediately for responsive UI
-    setNodes(newNodes)
-
-    if (!ydocRef.current) return
-
-    isLocalUpdateRef.current = true
-
-    const nodesMap: SharedElements<Node> = ydocRef.current.getMap("nodes")
-    ydocRef.current.transact(() => writeSharedElements(nodesMap, newNodes), clientIdRef.current)
-
-    isLocalUpdateRef.current = false
+  const updateNodes = useCallback((update: ElementUpdate<Node>) => {
+    setNodes(update)
+    const ydoc = ydocRef.current
+    ydoc?.transact(
+      () => updateSharedElements<Node>(ydoc.getMap("nodes"), update),
+      clientIdRef.current
+    )
   }, [])
 
-  /**
-   * Handle edge changes from React Flow
-   * Uses Edge[] type to accept edges from addEdge() and changes.applyTo()
-   */
-  const updateEdges = useCallback((newEdges: Edge[]) => {
-    // Update React state immediately for responsive UI
-    setEdges([...newEdges])
-
-    if (!ydocRef.current) return
-
-    isLocalUpdateRef.current = true
-
-    const edgesMap: SharedElements<Edge> = ydocRef.current.getMap("edges")
-    ydocRef.current.transact(() => writeSharedElements(edgesMap, newEdges), clientIdRef.current)
-
-    isLocalUpdateRef.current = false
+  const updateEdges = useCallback((update: ElementUpdate<Edge>) => {
+    setEdges(update)
+    const ydoc = ydocRef.current
+    ydoc?.transact(
+      () => updateSharedElements<Edge>(ydoc.getMap("edges"), update),
+      clientIdRef.current
+    )
   }, [])
 
   /**
@@ -221,8 +191,7 @@ export function useYjsCollaboration(
         setStatus("disconnected")
       },
       onSynced: () => {
-        // Initial sync after connection
-        syncFromYjs()
+        showShared(ydoc)
       },
       onAuthenticationFailed: ({ reason }) => {
         setStatus("error")
@@ -257,26 +226,11 @@ export function useYjsCollaboration(
     undoManager.on("stack-item-added", updateUndoState)
     undoManager.on("stack-item-popped", updateUndoState)
 
-    // Observe Yjs changes with origin tracking
-    const handleRemoteChange = (transaction: Y.Transaction) => {
-      // Skip if this is a local update (prevents sync loop)
-      if (transaction.origin === clientIdRef.current || isLocalUpdateRef.current) {
-        return
-      }
-      // Sync remote changes to React state
-      syncFromYjs()
+    const showRemoteChange = (_event: Y.YMapEvent<unknown>, transaction: Y.Transaction) => {
+      if (transaction.origin !== clientIdRef.current) showShared(ydoc)
     }
-
-    const observeNodeChanges = (_event: Y.YMapEvent<unknown>, transaction: Y.Transaction) => {
-      handleRemoteChange(transaction)
-    }
-
-    const observeEdgeChanges = (_event: Y.YMapEvent<unknown>, transaction: Y.Transaction) => {
-      handleRemoteChange(transaction)
-    }
-
-    nodesMap.observe(observeNodeChanges)
-    edgesMap.observe(observeEdgeChanges)
+    nodesMap.observe(showRemoteChange)
+    edgesMap.observe(showRemoteChange)
 
     // Awareness changes (other users)
     const awarenessHandler = () => {
@@ -306,8 +260,8 @@ export function useYjsCollaboration(
 
     // Cleanup
     return () => {
-      nodesMap.unobserve(observeNodeChanges)
-      edgesMap.unobserve(observeEdgeChanges)
+      nodesMap.unobserve(showRemoteChange)
+      edgesMap.unobserve(showRemoteChange)
       provider.awareness?.off("change", awarenessHandler)
       clearTimeout(cursorTimerRef.current)
       undoManager.destroy()
@@ -315,7 +269,7 @@ export function useYjsCollaboration(
       provider.destroy()
       ydoc.destroy()
     }
-  }, [serverUrl, canvasId, token, userInfo, syncFromYjs])
+  }, [serverUrl, canvasId, token, userInfo, showShared])
 
   return {
     // State

@@ -8,6 +8,7 @@ import {
 } from "@workspace/commands"
 import type { CanvasNode } from "@workspace/database"
 import type * as Y from "yjs"
+import { z } from "zod"
 
 interface StoredCanvasCommandReceipt extends Omit<CanvasCommandReceipt, "replayed"> {
   requestHash: string
@@ -88,10 +89,6 @@ export interface CommandFocus {
   activity: string
 }
 
-/**
- * Where a first-time, valid command is about to act, so viewers can watch an agent
- * go there. Null for invalid input and for replays, which change nothing to watch.
- */
 export function planCommandFocus(
   document: Y.Doc,
   request: CanvasCommandRequest
@@ -125,7 +122,7 @@ export function executeCanvasCommandInDocument(
       "INVALID_COMMAND_INPUT",
       400,
       `Invalid input for command ${request.name}`,
-      parsedInput.error.flatten()
+      z.flattenError(parsedInput.error)
     )
   }
 
@@ -139,7 +136,8 @@ export function executeCanvasCommandInDocument(
   document.transact(() => {
     const existing = commandLog.get(request.commandId)
     if (existing) {
-      if (existing.requestHash !== requestHash) {
+      const { requestHash: storedHash, ...storedReceipt } = existing
+      if (storedHash !== requestHash) {
         throw new CanvasCommandError(
           "COMMAND_ID_CONFLICT",
           409,
@@ -147,24 +145,21 @@ export function executeCanvasCommandInDocument(
         )
       }
 
-      const { requestHash: _requestHash, ...storedReceipt } = existing
       receipt = { ...storedReceipt, replayed: true }
       return
     }
 
     const result = createNode(parsedInput.data, nodes)
-    const storedReceipt: StoredCanvasCommandReceipt = {
+    const completed = {
       commandId: request.commandId,
       canvasId,
       name: request.name,
-      status: "completed",
+      status: "completed" as const,
       result,
       executedAt: new Date().toISOString(),
-      requestHash,
     }
-    commandLog.set(request.commandId, storedReceipt)
-    const { requestHash: _requestHash, ...completedReceipt } = storedReceipt
-    receipt = { ...completedReceipt, replayed: false }
+    commandLog.set(request.commandId, { ...completed, requestHash })
+    receipt = { ...completed, replayed: false }
   }, `server-command:${request.commandId}`)
 
   if (!receipt) {

@@ -1,5 +1,5 @@
 import { createCanvasId } from "@workspace/commands"
-import { type CanvasEdge, type CanvasNode, canvases, db } from "@workspace/database"
+import { type Canvas, canvases, db } from "@workspace/database"
 import { eq } from "drizzle-orm"
 import { Elysia } from "elysia"
 import { z } from "zod"
@@ -8,7 +8,6 @@ import { createLogger } from "../lib/logger"
 
 const logger = createLogger("canvases")
 
-// Request/Response schemas
 const createCanvasSchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().optional(),
@@ -20,9 +19,6 @@ const updateCanvasSchema = z.object({
 })
 
 export const canvasRoutes = new Elysia({ prefix: "/api/canvases" })
-  /**
-   * List all canvases (with pagination)
-   */
   .get("", async ({ query }) => {
     const limit = Math.min(Number(query.limit) || 20, 100)
     const offset = Number(query.offset) || 0
@@ -52,11 +48,6 @@ export const canvasRoutes = new Elysia({ prefix: "/api/canvases" })
     }
   })
 
-  /**
-   * Get canvas by ID (returns JSON read model)
-   * For real-time collaboration, connect via WebSocket instead
-   */
-  // Live Y.Doc state from the owner instance; GET /:id returns the debounced read model
   .get("/:id/document", async ({ params, status }) => {
     try {
       return await readCanvasDocument(params.id)
@@ -86,25 +77,22 @@ export const canvasRoutes = new Elysia({ prefix: "/api/canvases" })
     }
   })
 
-  /**
-   * Create new canvas
-   */
   .post("", async ({ body, status }) => {
     const parsed = createCanvasSchema.safeParse(body)
 
     if (!parsed.success) {
-      return status(400, { error: "Invalid request", details: parsed.error.flatten() })
+      return status(400, { error: "Invalid request", details: z.flattenError(parsed.error) })
     }
 
     const id = createCanvasId()
     const now = new Date()
 
-    const newCanvas = {
+    const newCanvas: Canvas = {
       id,
       name: parsed.data.name,
       description: parsed.data.description ?? null,
-      nodes: [] as CanvasNode[],
-      edges: [] as CanvasEdge[],
+      nodes: [],
+      edges: [],
       yjsUpdate: null,
       version: 0,
       isPublic: true,
@@ -123,15 +111,12 @@ export const canvasRoutes = new Elysia({ prefix: "/api/canvases" })
     })
   })
 
-  /**
-   * Update canvas metadata (not content - use WebSocket for that)
-   */
   .patch("/:id", async ({ params, body, status }) => {
     const canvasId = params.id
     const parsed = updateCanvasSchema.safeParse(body)
 
     if (!parsed.success) {
-      return status(400, { error: "Invalid request", details: parsed.error.flatten() })
+      return status(400, { error: "Invalid request", details: z.flattenError(parsed.error) })
     }
 
     const existing = await db.query.canvases.findFirst({
@@ -168,9 +153,6 @@ export const canvasRoutes = new Elysia({ prefix: "/api/canvases" })
     }
   })
 
-  /**
-   * Delete canvas
-   */
   .delete("/:id", async ({ params, status }) => {
     const canvasId = params.id
 

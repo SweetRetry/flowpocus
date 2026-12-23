@@ -9,7 +9,8 @@ const healthSchema = z.object({
 
 export type HealthResponse = z.infer<typeof healthSchema>
 
-export const healthRoutes = new Elysia({ prefix: "/health" }).get(
-  "",
-  (): HealthResponse => ({ status: "ok", timestamp: Date.now(), version: "0.0.1" })
-)
+export const healthRoutes = new Elysia({ prefix: "/health" }).get("", (): HealthResponse => ({
+  status: "ok",
+  timestamp: Date.now(),
+  version: "0.0.1",
+}))

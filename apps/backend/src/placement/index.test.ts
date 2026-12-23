@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { after, describe, it } from "node:test"
-import { useTestDatabase } from "../lib/test-database"
+import { createTestDatabase } from "../lib/test-database"
 
-const { db, drop } = await useTestDatabase()
+const { db, drop } = await createTestDatabase()
 const { createCluster } = await import("./index")
 after(drop)
 

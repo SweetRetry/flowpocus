@@ -3,9 +3,9 @@ import { once } from "node:events"
 import { createServer } from "node:net"
 import { after, describe, it } from "node:test"
 import { HocuspocusProvider } from "@hocuspocus/provider"
-import { useTestDatabase } from "./lib/test-database"
+import { createTestDatabase } from "./lib/test-database"
 
-const { drop } = await useTestDatabase()
+const { drop } = await createTestDatabase()
 const servers: Bun.Subprocess[] = []
 after(async () => {
   for (const server of servers) server.kill()
@@ -16,10 +16,11 @@ after(async () => {
 async function freePort(): Promise<number> {
   const probe = createServer().listen(0)
   await once(probe, "listening")
-  const { port } = probe.address() as { port: number }
+  const address = probe.address()
+  assert.ok(address && typeof address === "object")
   probe.close()
   await once(probe, "close")
-  return port
+  return address.port
 }
 
 function spawnServer(port: number, env: Record<string, string> = {}) {
@@ -78,7 +79,6 @@ describe("collaboration server", () => {
     const development = await startServer()
     const production = await startServer({ NODE_ENV: "production" })
 
-    // Separate canvases: a claimed one is relayed to its owner, which would check the token instead
     assert.equal(await connect(development, "dev-canvas", unsignedJwt), "rejected")
     assert.equal(await connect(production, "prod-canvas", unsignedJwt), "rejected")
     assert.equal(await connect(production, "prod-canvas", mockToken), "rejected")

@@ -3,16 +3,13 @@ import type { Document } from "@hocuspocus/server"
 import type { CanvasAgent } from "@workspace/commands"
 import * as encoding from "lib0/encoding"
 import { applyAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness"
+import { z } from "zod"
 
-/** Time for the browser to glide the cursor to its target, then to "click". */
 const TRAVEL_MS = 700
 const CLICK_MS = 250
-/** The cursor stays this long after the last action before it leaves the canvas. */
 const LINGER_MS = 4000
-/** Where an agent's cursor appears when it first joins, relative to its first target. */
 const ENTRY_OFFSET = { x: -160, y: -120 }
 const DEFAULT_COLOR = "#8b5cf6"
-/** Brand colors for known model families, used when the agent names a model but no color. */
 const FAMILY_COLORS: [RegExp, string][] = [
   [/claude/i, "#d97706"],
   [/deepseek/i, "#4d6bfe"],
@@ -20,21 +17,17 @@ const FAMILY_COLORS: [RegExp, string][] = [
   [/gemini/i, "#1a73e8"],
 ]
 
-type Point = { x: number; y: number }
+const pointSchema = z.object({ x: z.number(), y: z.number() })
+type Point = z.infer<typeof pointSchema>
 
 const lingerTimers = new Map<string, NodeJS.Timeout>()
 let clock = Date.now()
 
-/** Stable per canvas and agent name, so a returning agent keeps one cursor. */
 function awarenessClientId(canvasId: string, name: string): number {
   const digest = createHash("sha256").update(`${canvasId}\0${name}`).digest()
   return digest.readUInt32BE(0) || 1
 }
 
-/**
- * Write a state for a client that has no socket of its own. A wall-clock based clock keeps
- * the update newer than anything a browser remembers from before a server restart.
- */
 function publish(document: Document, clientId: number, state: object | null) {
   clock = Math.max(clock + 1, Date.now())
   const update = encoding.createEncoder()
@@ -48,16 +41,10 @@ function publish(document: Document, clientId: number, state: object | null) {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export interface AgentPresence {
-  /** Glide to a point and pause as if about to click. */
   approach(position: Point, activity: string): Promise<void>
-  /** Rest the cursor, mark what the agent touched, and start the leave timer. */
   settle(selection: string[]): void
 }
 
-/**
- * An agent's cursor on a live canvas, shown through Yjs awareness like a human collaborator's.
- * Returns null when nobody else is connected: there is no audience, so no time is spent.
- */
 export function openAgentPresence(
   document: Document,
   canvasId: string,
@@ -95,7 +82,8 @@ export function openAgentPresence(
     },
 
     settle(selection) {
-      const cursor = document.awareness.getStates().get(clientId)?.cursor as Point | undefined
+      const state = document.awareness.getStates().get(clientId)
+      const cursor = pointSchema.safeParse(state?.cursor).data
       if (cursor) show(cursor, null, selection)
       lingerTimers.set(
         timerKey,

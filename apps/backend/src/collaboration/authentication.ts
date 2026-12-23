@@ -22,10 +22,6 @@ function readMockClaims(token: string) {
   }
 }
 
-/**
- * Only development mock tokens (`mock.<base64 claims>.<anything>`) exist today, and nothing signs
- * them. A real provider is a second branch here that verifies the signature before reading claims.
- */
 export function authenticate(token: string): AuthenticatedUser {
   if (process.env.NODE_ENV === "production") {
     throw new Error("No production token verifier is configured")

@@ -8,19 +8,11 @@ const logger = createLogger("placement")
 interface LeasePlacementOptions {
   db: DatabaseClient
   instanceId: string
-  /** Base URL other instances use to reach this one, e.g. http://10.0.0.5:3001 */
   instanceUrl: string
-  /** Called when a renewal finds another instance took over a canvas this one had loaded */
   onLost: (canvasId: string) => void
   ttlMs?: number
 }
 
-/**
- * Canvas placement backed by a lease row per canvas in the shared database.
- * The owner renews every ttl/3; an owner that stops renewing loses the canvas
- * after ttl and any instance may take it over. Every expiry is set and compared
- * against the database clock, so clock skew between instances does not matter.
- */
 export function createLeasePlacement({
   db,
   instanceId,
@@ -48,11 +40,6 @@ export function createLeasePlacement({
     }
   }
 
-  /**
-   * Take the lease when it is free, expired, or already ours, in one statement so
-   * concurrent claims from different instances cannot both win. Not renewed until
-   * `acquire` adds it to `held`, so a claim whose document never loads lapses after ttl.
-   */
   async function claim(canvasId: string): Promise<boolean> {
     const claimed = await db
       .insert(canvasLeases)
@@ -73,8 +60,6 @@ export function createLeasePlacement({
 
   return {
     async route(canvasId): Promise<CanvasLocation> {
-      // Claim and lookup race against other instances' claims; a lease that vanishes
-      // between them (released or expired) is free again, so claim once more
       for (let attempt = 0; attempt < 3; attempt++) {
         if (await claim(canvasId)) return { kind: "local" }
         const lease = await db.query.canvasLeases.findFirst({
@@ -92,9 +77,6 @@ export function createLeasePlacement({
     },
 
     fence(canvasId) {
-      // An expired lease nobody took over is still ours: no one else can have loaded the canvas.
-      // FOR SHARE makes the store wait for an in-flight takeover of the lease row and then
-      // re-check the committed owner; a plain READ COMMITTED subquery would read a stale snapshot.
       return exists(
         db
           .select({ canvasId: canvasLeases.canvasId })
@@ -105,8 +87,6 @@ export function createLeasePlacement({
     },
 
     async release(canvasId) {
-      // Deleting the row would race a reload's claim on another pool connection and
-      // could hand the canvas away mid-load; letting it lapse keeps every write an upsert
       held.delete(canvasId)
     },
 

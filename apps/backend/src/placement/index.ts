@@ -15,7 +15,8 @@ interface ClusterOptions {
 }
 
 function parseMode(mode: string): ClusterMode {
-  if ((clusterModes as readonly string[]).includes(mode)) return mode as ClusterMode
+  const known = clusterModes.find((clusterMode) => clusterMode === mode)
+  if (known) return known
   throw new Error(`CLUSTER_MODE must be one of ${clusterModes.join(", ")}, got "${mode}"`)
 }
 

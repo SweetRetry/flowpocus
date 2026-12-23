@@ -3,6 +3,7 @@ import { getRandomUserColor } from "@workspace/canvas/lib/colors"
 import type { Edge, Node } from "@xyflow/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as Y from "yjs"
+import { readSharedElements, type SharedElements, writeSharedElements } from "./shared-elements"
 import type {
   CollaborationActions,
   CollaborationOptions,
@@ -88,13 +89,13 @@ export function useYjsCollaboration(
   const syncFromYjs = useCallback(() => {
     if (!ydocRef.current) return
 
-    const nodesMap = ydocRef.current.getMap("nodes")
-    const edgesMap = ydocRef.current.getMap("edges")
+    const nodesMap: SharedElements<Node> = ydocRef.current.getMap("nodes")
+    const edgesMap: SharedElements<Edge> = ydocRef.current.getMap("edges")
 
     // Use requestAnimationFrame for smooth 60fps rendering
     requestAnimationFrame(() => {
-      setNodes(Array.from(nodesMap.values()) as Node[])
-      setEdges(Array.from(edgesMap.values()) as Edge[])
+      setNodes((current) => readSharedElements(nodesMap, current))
+      setEdges((current) => readSharedElements(edgesMap, current))
     })
   }, [])
 
@@ -109,34 +110,8 @@ export function useYjsCollaboration(
 
     isLocalUpdateRef.current = true
 
-    const nodesMap = ydocRef.current.getMap<Node>("nodes")
-
-    ydocRef.current.transact(() => {
-      // Build set of new node IDs
-      const newIds = new Set(newNodes.map((n) => n.id))
-
-      // Remove nodes that no longer exist
-      for (const id of nodesMap.keys()) {
-        if (!newIds.has(id)) {
-          nodesMap.delete(id)
-        }
-      }
-
-      // Update/add nodes - skip local-only properties
-      for (const node of newNodes) {
-        const existing = nodesMap.get(node.id)
-        // Create a copy without transient properties
-        const nodeToStore = {
-          ...node,
-          selected: undefined,
-          dragging: undefined,
-        }
-
-        if (!existing || JSON.stringify(existing) !== JSON.stringify(nodeToStore)) {
-          nodesMap.set(node.id, nodeToStore)
-        }
-      }
-    }, clientIdRef.current) // Origin tracking
+    const nodesMap: SharedElements<Node> = ydocRef.current.getMap("nodes")
+    ydocRef.current.transact(() => writeSharedElements(nodesMap, newNodes), clientIdRef.current)
 
     isLocalUpdateRef.current = false
   }, [])
@@ -153,28 +128,8 @@ export function useYjsCollaboration(
 
     isLocalUpdateRef.current = true
 
-    // Use unknown type for Yjs map to avoid strict type constraints
-    const edgesMap = ydocRef.current.getMap("edges")
-
-    ydocRef.current.transact(() => {
-      const newIds = new Set(newEdges.map((e) => e.id))
-
-      for (const id of edgesMap.keys()) {
-        if (!newIds.has(id)) {
-          edgesMap.delete(id)
-        }
-      }
-
-      for (const edge of newEdges) {
-        const existing = edgesMap.get(edge.id)
-        // Create a copy without transient properties
-        const { selected: _, ...edgeToStore } = edge
-
-        if (!existing || JSON.stringify(existing) !== JSON.stringify(edgeToStore)) {
-          edgesMap.set(edge.id, edgeToStore)
-        }
-      }
-    }, clientIdRef.current)
+    const edgesMap: SharedElements<Edge> = ydocRef.current.getMap("edges")
+    ydocRef.current.transact(() => writeSharedElements(edgesMap, newEdges), clientIdRef.current)
 
     isLocalUpdateRef.current = false
   }, [])

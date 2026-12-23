@@ -54,6 +54,7 @@ flowpocus/
 │           │   └── canvas-editor.tsx
 │           ├── hooks/collaboration/ # Yjs 协同 hook
 │           │   ├── use-yjs-collaboration.ts
+│           │   ├── shared-elements.ts # 共享数据与本地视图状态的划分
 │           │   └── types.ts
 │           └── lib/auth.ts          # 开发用 mock token
 └── packages/
@@ -86,7 +87,7 @@ setNodes / setEdges            (本地 state 立即更新)
         │
         ▼
 Y.Doc.transact(fn, origin: clientId)
-  ├─ 去掉 selected / dragging 等本地字段
+  ├─ 去掉 selected / dragging / resizing / measured 等本地视图状态
   ├─ JSON 比较，跳过未变化的节点和边
   └─ 删除已不存在的 id
         │
@@ -97,7 +98,8 @@ Y.Map.observe(transaction)
 
 **关键点**：
 - 本地变更先更新 React state，再同步写入 Y.Doc，没有额外的防抖层
-- 写入前剔除 `selected`、`dragging`，选中状态改走 awareness，不进入共享文档
+- 共享数据与本地视图状态由 `shared-elements.ts` 划分：写入时剔除本地视图状态，读回远端变更时保留自己的那份。`measured` 若进入共享文档，别人的浏览器测量一次就会覆盖作者的写入，作者便撤销不了自己的节点
+- 选中状态另走 awareness，让其他人看到
 - 逐项 JSON 比较，未变化的条目不产生 Yjs update
 - Yjs 事务标记 `origin: clientId`，`observe` 回调据此跳过自身产生的变更，阻断循环
 

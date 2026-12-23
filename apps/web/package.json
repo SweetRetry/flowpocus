@@ -11,6 +11,7 @@
     "start": "srvx --prod --static ../client dist/server/server.js",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
+    "test": "bun test",
     "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

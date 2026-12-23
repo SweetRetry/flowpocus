@@ -29,14 +29,12 @@ import { createImageNode, createTextNode, createVideoNode } from "@workspace/can
 import { createElementId } from "@workspace/commands"
 import { useYjsCollaboration } from "@/hooks/collaboration"
 
-// Custom node types
 const nodeTypes: NodeTypes = {
   image: ImageNode,
   text: TextNode,
   video: VideoNode,
 }
 
-// Helper to get CSS variable value at runtime
 const getCssVar = (name: string) =>
   typeof document !== "undefined"
     ? getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -53,9 +51,6 @@ interface CanvasEditorProps {
   }
 }
 
-/**
- * Collaborative canvas editor with React Flow + Yjs
- */
 export function CanvasEditor({
   canvasId,
   serverUrl = "ws://localhost:3001/collaboration",
@@ -81,10 +76,8 @@ export function CanvasEditor({
     updateSelection,
   } = useYjsCollaboration({ serverUrl, canvasId, token, user })
 
-  // Keyboard shortcuts
-  useKeyboardShortcuts({ onUndo: undo, onRedo: redo })
+  const shortcutsRef = useKeyboardShortcuts({ onUndo: undo, onRedo: redo })
 
-  // Get center position for new nodes
   const getCenterPosition = useCallback(() => {
     if (reactFlowRef.current) {
       return reactFlowRef.current.screenToFlowPosition({
@@ -95,7 +88,6 @@ export function CanvasEditor({
     return { x: 100 + nodes.length * 50, y: 100 + nodes.length * 50 }
   }, [nodes.length])
 
-  // Node change handlers
   const onNodesChange: OnNodesChange = useCallback(
     (changes) => updateNodes((current) => changes.applyTo(current)),
     [updateNodes]
@@ -117,7 +109,6 @@ export function CanvasEditor({
     [updateEdges]
   )
 
-  // Selection and cursor handlers
   const onSelectionChange = useCallback(
     ({ nodes: selectedNodes }: { nodes: Node[] }) => {
       updateSelection(selectedNodes.map((n) => n.id))
@@ -137,7 +128,6 @@ export function CanvasEditor({
 
   const onMouseLeave = useCallback(() => updateCursor(null), [updateCursor])
 
-  // Add node handlers
   const handleAddImageNode = useCallback(() => {
     const node = createImageNode({
       position: getCenterPosition(),
@@ -163,7 +153,7 @@ export function CanvasEditor({
   }, [nodes.length, updateNodes, getCenterPosition])
 
   return (
-    <div className="relative h-full w-full">
+    <div ref={shortcutsRef} className="relative h-full w-full">
       <div className="absolute left-4 top-4 z-10">
         <Toolbar
           canUndo={canUndo}

@@ -1,13 +1,9 @@
 import type { Node, NodeProps } from "@xyflow/react"
 import { useReactFlow } from "@xyflow/react"
 import { memo, useCallback } from "react"
+import type { TextNodeData } from "../../../types/nodes"
 import { BaseNodeWrapper } from "../base-node-wrapper"
 import { TextContent } from "./text-content"
-
-interface TextNodeData extends Record<string, unknown> {
-  label?: string
-  content?: string
-}
 
 function TextNodeComponent({ id, data, selected, width, height }: NodeProps<Node<TextNodeData>>) {
   const content = data.content ?? ""

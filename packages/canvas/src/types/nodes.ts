@@ -1,6 +1,8 @@
-/**
- * Image node data
- */
+export interface TextNodeData extends Record<string, unknown> {
+  label?: string
+  content?: string
+}
+
 export interface ImageNodeData extends Record<string, unknown> {
   label?: string
   imageUrl?: string
@@ -8,9 +10,6 @@ export interface ImageNodeData extends Record<string, unknown> {
   height?: number
 }
 
-/**
- * Video node data
- */
 export interface VideoNodeData extends Record<string, unknown> {
   label?: string
   videoUrl?: string

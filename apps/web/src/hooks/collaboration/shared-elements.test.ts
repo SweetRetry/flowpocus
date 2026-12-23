@@ -66,7 +66,7 @@ const step = fc.record({
 })
 
 test("only nodes the user deleted disappear, however late remote changes arrive or render", () => {
-  fc.assert(
+  return fc.assert(
     fc.property(fc.array(step, { maxLength: 40 }), (steps) => {
       const browser = openCanvas()
       const server = openCanvas()

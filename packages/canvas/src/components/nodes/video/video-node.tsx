@@ -1,12 +1,8 @@
 import type { Node, NodeProps } from "@xyflow/react"
 import { memo } from "react"
+import type { VideoNodeData } from "../../../types/nodes"
 import { BaseNodeWrapper } from "../base-node-wrapper"
 import { VideoContent } from "./video-content"
-
-interface VideoNodeData extends Record<string, unknown> {
-  label?: string
-  videoUrl?: string
-}
 
 function VideoNodeComponent({ id, data, selected, width, height }: NodeProps<Node<VideoNodeData>>) {
   return (

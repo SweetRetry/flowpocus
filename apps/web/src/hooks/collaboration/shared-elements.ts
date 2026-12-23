@@ -1,6 +1,5 @@
 import type * as Y from "yjs"
 
-/** What one browser knows about an element. It never enters the shared document. */
 interface LocalViewState {
   selected?: boolean
   dragging?: boolean
@@ -10,51 +9,51 @@ interface LocalViewState {
 
 type CanvasElement = LocalViewState & { id: string }
 
-type SharedElement<T extends CanvasElement> = Omit<T, keyof LocalViewState>
-
-/** Derives the next elements from the current ones, as a React state updater does. */
 export type ElementUpdate<T extends CanvasElement> = (current: T[]) => T[]
 
-export type SharedElements<T extends CanvasElement> = Y.Map<SharedElement<T>>
+export type SharedElements<T extends CanvasElement> = Y.Map<T>
 
-function split<T extends CanvasElement>(element: T) {
-  const { selected, dragging, resizing, measured, ...shared } = element
-  return { shared, local: { selected, dragging, resizing, measured } }
+function toShared<T extends CanvasElement>(element: T): T {
+  const shared = { ...element }
+  delete shared.selected
+  delete shared.dragging
+  delete shared.resizing
+  delete shared.measured
+  return shared
 }
 
-/**
- * Runs the update on the live shared elements, never on React state, which can lag them.
- * An element missing from its result was therefore removed by the update itself.
- */
+function toLocal({ selected, dragging, resizing, measured }: CanvasElement): LocalViewState {
+  return { selected, dragging, resizing, measured }
+}
+
 export function updateSharedElements<T extends CanvasElement>(
   map: SharedElements<T>,
   update: ElementUpdate<T>
 ): void {
-  const elements = update(Array.from(map.values()) as T[])
+  const elements = update(Array.from(map.values()))
   const ids = new Set(elements.map((element) => element.id))
   for (const id of map.keys()) {
     if (!ids.has(id)) map.delete(id)
   }
 
   for (const element of elements) {
-    const { shared } = split(element)
+    const shared = toShared(element)
     const stored = map.get(element.id)
-    if (!stored || !isSameShared(stored as T, shared)) map.set(element.id, shared)
+    if (!stored || !isSameShared(stored, shared)) map.set(element.id, shared)
   }
 }
 
-/** Reads the shared map, keeping the view state this browser already holds in `current`. */
 export function readSharedElements<T extends CanvasElement>(
   map: SharedElements<T>,
   current: T[]
 ): T[] {
-  const localById = new Map(current.map((element) => [element.id, split(element).local]))
+  const localById = new Map(current.map((element) => [element.id, toLocal(element)]))
   return Array.from(map, ([id, stored]) => ({
-    ...(split(stored as T).shared as T),
+    ...toShared(stored),
     ...localById.get(id),
   }))
 }
 
-function isSameShared<T extends CanvasElement>(stored: T, shared: SharedElement<T>): boolean {
-  return JSON.stringify(split(stored).shared) === JSON.stringify(shared)
+function isSameShared<T extends CanvasElement>(stored: T, shared: T): boolean {
+  return JSON.stringify(toShared(stored)) === JSON.stringify(shared)
 }

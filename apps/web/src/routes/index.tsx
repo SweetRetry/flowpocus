@@ -8,7 +8,6 @@ export const Route = createFileRoute("/")({ component: HomePage })
 function HomePage() {
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
-      {/* Header */}
       <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <h1 className="text-xl font-bold tracking-tight">Flowpocus</h1>
@@ -24,7 +23,6 @@ function HomePage() {
         </div>
       </header>
 
-      {/* Hero */}
       <main className="mx-auto max-w-5xl px-6 py-20">
         <div className="text-center">
           <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">
@@ -48,7 +46,6 @@ function HomePage() {
           </div>
         </div>
 
-        {/* Features */}
         <div className="mt-24 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
           <FeatureCard
             icon={<UsersIcon className="size-6" />}
@@ -67,7 +64,6 @@ function HomePage() {
           />
         </div>
 
-        {/* Tech Stack */}
         <div className="mt-24 text-center">
           <h3 className="text-sm font-medium uppercase tracking-wider text-zinc-500">Built with</h3>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-4 text-zinc-600 dark:text-zinc-400">
@@ -82,7 +78,6 @@ function HomePage() {
         </div>
       </main>
 
-      {/* Footer */}
       <footer className="border-t border-zinc-200 dark:border-zinc-800">
         <div className="mx-auto max-w-5xl px-6 py-8 text-center text-sm text-zinc-500">
           Open source project for demonstration purposes
@@ -112,7 +107,6 @@ function FeatureCard({
   )
 }
 
-// lucide-react 1.0 dropped brand icons; mark from Simple Icons (CC0).
 function GithubMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>

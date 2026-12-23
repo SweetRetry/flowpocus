@@ -54,7 +54,8 @@ flowpocus/
 │           ├── components/canvas/
 │           │   └── canvas-editor.tsx
 │           ├── hooks/collaboration/ # Yjs 协同 hook
-│           │   ├── use-yjs-collaboration.ts
+│           │   ├── use-yjs-collaboration.ts # 订阅 canvas session 的 React hook
+│           │   ├── canvas-session.ts # 一张画布的连接、本地 state 与撤销，有订阅者才连接
 │           │   ├── shared-elements.ts # 共享数据与本地视图状态的划分
 │           │   └── types.ts
 │           └── lib/auth.ts          # 开发用 mock token
@@ -85,7 +86,7 @@ React Flow onNodesChange / onEdgesChange
         │ update = (current) => changes.applyTo(current)
         ▼
 updateNodes(update) / updateEdges(update)
-  ├─ setNodes / setEdges       (对本地 state 执行 update)
+  ├─ setState                  (对 canvas session 的本地 state 执行 update)
   ▼
 Y.Doc.transact(fn, origin: clientId)
   ├─ 对 Y.Doc 当前内容再执行一次 update
@@ -95,12 +96,12 @@ Y.Doc.transact(fn, origin: clientId)
         │
         ▼
 Y.Map.observe(transaction)
-  └─ origin === clientId 时跳过，只把远端变更写回 React state
+  └─ origin === clientId 时跳过，只把远端变更写回本地 state
 ```
 
 **关键点**：
-- 写入接收更新函数，不接收数组。React state 会落后于 Y.Doc，把它的数组整份写回，会替所有人删掉刚到达的节点
-- 同一个更新函数先作用于 React state，再同步作用于 Y.Doc，没有额外的防抖层
+- 写入接收更新函数，不接收数组。本地 state 会落后于 Y.Doc，把它的数组整份写回，会替所有人删掉刚到达的节点
+- 同一个更新函数先作用于本地 state，再同步作用于 Y.Doc，没有额外的防抖层
 - 共享数据与本地视图状态由 `shared-elements.ts` 划分：写入时剔除本地视图状态，读回远端变更时保留自己的那份。`measured` 若进入共享文档，别人的浏览器测量一次就会覆盖作者的写入，作者便撤销不了自己的节点
 - 选中状态另走 awareness，让其他人看到
 - 逐项 JSON 比较，未变化的条目不产生 Yjs update
@@ -110,7 +111,7 @@ Y.Map.observe(transaction)
 
 ```typescript
 const undoManager = new Y.UndoManager([nodesMap, edgesMap], {
-  trackedOrigins: new Set([clientIdRef.current]),  // 只追踪当前用户
+  trackedOrigins: new Set([clientId]),  // 只追踪当前用户
 })
 ```
 
@@ -281,3 +282,15 @@ CLUSTER_MODE=redis REDIS_URL=redis://localhost:6379 pnpm dev:backend
 ```
 
 同一集群内所有实例必须使用同一种模式。
+
+## 代码里看不出的约束
+
+源码不写注释，这里每条一行，只收名称、类型和测试都表达不了的理由。
+
+- `ownershipExtension` 排在 Database extension 之前：加载时必须先占到租约，再从数据库读状态。
+- 实例关闭时先断开连接并等文档存盘卸载，最后才释放租约；顺序反过来，存盘会因为租约已不在而被跳过。
+- 租约丢失后存盘匹配不到行，只记告警不报错：仍连着的客户端重连后会把这些编辑带给新 owner。
+- Agent 光标的 awareness clock 取墙上时间：后端重启后，新状态仍要比浏览器记住的旧状态新。
+- `createTestDatabase` 要在第一次查询之前调用：node-postgres 在建立每条连接时才读取 `PGOPTIONS`。
+- CLI 打包设 `fixedExtension: false`，产物才叫 `dist/index.js`，与 `bin` 路径一致。
+- 首页的 GitHub 图标取自 Simple Icons（CC0），因为 lucide-react 1.0 去掉了品牌图标。

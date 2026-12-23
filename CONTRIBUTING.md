@@ -66,11 +66,12 @@ docs: update installation instructions
 
 ### Code Style
 
-This project uses [Biome](https://biomejs.dev/) for linting and formatting:
+This project lints with [Oxlint](https://oxc.rs/docs/guide/usage/linter) and formats with [Oxfmt](https://oxc.rs/docs/guide/usage/formatter):
 
 ```bash
 # Check for issues
 pnpm lint
+pnpm format:check
 
 # Auto-fix issues
 pnpm lint:fix
@@ -79,7 +80,11 @@ pnpm lint:fix
 pnpm format
 ```
 
-Git hooks are managed by [Lefthook](https://lefthook.dev/) and installed by `pnpm install`. Pre-commit runs Biome on staged files and restages fixes. Pre-push runs Knip and the typecheck.
+`.oxlintrc.json` turns on whole categories (`correctness`, `suspicious`, `perf`) and type-aware rules, which run on the same [tsrs](https://github.com/oxc-project/tsrs) as `pnpm typecheck`. Every rule is an error. A rule is switched off for the whole repo only when its findings here are wrong or a matter of taste.
+
+`pnpm lint` also runs `scripts/check-source.mjs`, which rejects comments in TypeScript, JavaScript, and CSS. That includes `oxlint-disable` and `@ts-expect-error`, so there are no inline exceptions. Type assertions (`as`, except `as const`), type predicates, and React effects are rejected too. Each message says what to write instead.
+
+Git hooks are managed by [Lefthook](https://lefthook.dev/) and installed by `pnpm install`. Pre-commit runs Oxlint, Oxfmt, and the source check on staged files and restages fixes. Pre-push runs Knip and the typecheck.
 
 ### Type Checking
 
@@ -99,7 +104,7 @@ pnpm build
 2. Make your changes
 3. Ensure the same checks CI runs pass:
    ```bash
-   pnpm biome ci . && pnpm knip && pnpm typecheck && pnpm test && pnpm build
+   pnpm verify
    pnpm exec playwright install chromium && pnpm verify:canvas
    ```
 4. Push your branch and create a Pull Request with a clear description of the change

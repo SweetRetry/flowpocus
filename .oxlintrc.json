@@ -1,0 +1,226 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "import", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error",
+    "denyWarnings": true
+  },
+  "ignorePatterns": ["**/routeTree.gen.ts"],
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "react",
+            "importNames": ["useEffect", "useLayoutEffect", "useInsertionEffect"],
+            "message": "Do not use effects. Derive the value during render, react in the event handler, read an external source with useSyncExternalStore, or tie a listener to an element with a ref callback that returns its cleanup."
+          }
+        ]
+      }
+    ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "React",
+        "property": "useEffect",
+        "message": "Do not use effects. Derive the value during render, react in the event handler, read an external source with useSyncExternalStore, or tie a listener to an element with a ref callback that returns its cleanup."
+      },
+      {
+        "object": "React",
+        "property": "useLayoutEffect",
+        "message": "Do not use effects. Derive the value during render, react in the event handler, read an external source with useSyncExternalStore, or tie a listener to an element with a ref callback that returns its cleanup."
+      },
+      {
+        "object": "React",
+        "property": "useInsertionEffect",
+        "message": "Do not use effects. Derive the value during render, react in the event handler, read an external source with useSyncExternalStore, or tie a listener to an element with a ref callback that returns its cleanup."
+      },
+      {
+        "object": "describe",
+        "property": "only",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      },
+      {
+        "object": "describe",
+        "property": "skip",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      },
+      {
+        "object": "describe",
+        "property": "todo",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      },
+      {
+        "object": "it",
+        "property": "only",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      },
+      {
+        "object": "it",
+        "property": "skip",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      },
+      {
+        "object": "it",
+        "property": "todo",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      },
+      {
+        "object": "test",
+        "property": "only",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      },
+      {
+        "object": "test",
+        "property": "skip",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      },
+      {
+        "object": "test",
+        "property": "todo",
+        "message": "Fix the test or delete it. A skipped or focused test reports green while checking nothing."
+      }
+    ],
+    "react/rules-of-hooks": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-deprecated": "error",
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "ignoreVoid": false,
+        "allowForKnownSafeCalls": [
+          {
+            "from": "package",
+            "package": "node:test",
+            "name": ["after", "afterEach", "before", "beforeEach", "describe", "it", "test"]
+          }
+        ]
+      }
+    ],
+    "typescript/no-misused-promises": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/only-throw-error": [
+      "error",
+      {
+        "allow": [
+          {
+            "from": "package",
+            "package": "@tanstack/router-core",
+            "name": "Redirect"
+          }
+        ]
+      }
+    ],
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "considerDefaultExhaustiveForUnions": true
+      }
+    ],
+    "array-callback-return": "error",
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
+    "import/no-cycle": "error",
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": ["**/*.css"]
+      }
+    ],
+    "unicorn/prefer-node-protocol": "error",
+    "typescript/consistent-type-assertions": [
+      "error",
+      {
+        "assertionStyle": "never"
+      }
+    ],
+    "typescript/no-unnecessary-condition": "error",
+    "typescript/prefer-nullish-coalescing": [
+      "error",
+      {
+        "ignorePrimitives": {
+          "string": true,
+          "number": true,
+          "boolean": true
+        }
+      }
+    ],
+    "typescript/prefer-optional-chain": "error",
+    "no-void": "error",
+    "no-empty": "error",
+    "no-console": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "no-param-reassign": "error",
+    "no-nested-ternary": "error",
+    "no-else-return": "error",
+    "no-unused-vars": [
+      "error",
+      {
+        "vars": "all",
+        "args": "after-used",
+        "caughtErrors": "all",
+        "ignoreRestSiblings": false
+      }
+    ],
+    "react/react-in-jsx-scope": "off",
+    "typescript/consistent-return": "off",
+    "no-await-in-loop": "off",
+    "no-shadow": "off",
+    "oxc/no-map-spread": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/prefer-set-has": "off"
+  },
+  "overrides": [
+    {
+      "files": ["packages/database/**"],
+      "rules": {
+        "import/extensions": [
+          "error",
+          "ignorePackages",
+          {
+            "ts": "always",
+            "js": "never"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/backend/src/lib/logger.ts", "scripts/**"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": ["scripts/**"],
+      "rules": {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-unary-minus": "off"
+      }
+    }
+  ]
+}

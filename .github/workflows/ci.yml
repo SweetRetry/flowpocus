@@ -21,7 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         task:
-          - { name: Biome, run: pnpm biome ci . }
+          - { name: Lint, run: pnpm lint }
+          - { name: Format, run: pnpm format:check }
           - { name: Knip, run: pnpm knip }
           - { name: Typecheck, run: pnpm typecheck }
           - { name: Build, run: pnpm build }

@@ -171,10 +171,12 @@ flowpocus/
 | `pnpm dev` | Start development servers |
 | `pnpm build` | Build all packages |
 | `pnpm test` | Run tests |
+| `pnpm verify` | Run every check CI runs except the browser one |
 | `pnpm verify:canvas` | Drive a canvas in a real browser while commands write to it |
 | `pnpm typecheck` | Type-check every package with [tsrs](https://github.com/oxc-project/tsrs) |
-| `pnpm lint` | Run Biome checks |
-| `pnpm check` | Run Biome with auto-fix |
+| `pnpm lint` | Run Oxlint and reject comments, casts, and undeclared environment variables |
+| `pnpm format:check` | Check formatting with Oxfmt |
+| `pnpm check` | Fix lint issues and format |
 | `pnpm knip` | Find unused files, exports, and dependencies |
 | `pnpm dev:cli <args>` | Call server-owned commands from the local CLI |
 | `pnpm db:generate` | Write a migration from schema changes |

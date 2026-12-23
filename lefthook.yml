@@ -1,10 +1,13 @@
 pre-commit:
   parallel: true
   jobs:
-    - name: biome
-      glob: "*.{js,jsx,mjs,cjs,ts,tsx,json,jsonc}"
-      run: pnpm biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+    - name: oxlint-oxfmt
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,json,jsonc,css,yml,yaml}"
+      run: pnpm oxlint --fix --no-error-on-unmatched-pattern {staged_files} && pnpm oxfmt --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
+    - name: check-source
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,css}"
+      run: node scripts/check-source.mjs {staged_files}
 
 commit-msg:
   jobs:

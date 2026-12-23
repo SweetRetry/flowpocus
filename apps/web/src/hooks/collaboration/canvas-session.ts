@@ -2,32 +2,23 @@ import { HocuspocusProvider, WebSocketStatus } from "@hocuspocus/provider"
 import { getRandomUserColor } from "@workspace/canvas/lib/colors"
 import type { Edge, Node } from "@xyflow/react"
 import * as Y from "yjs"
-import { type ElementUpdate, readSharedElements, updateSharedElements } from "./shared-elements"
-import type {
-  CollaborationActions,
-  CollaborationOptions,
-  CollaborationState,
-  UserPresence,
-} from "./types"
-
-interface AwarenessState {
-  user?: {
-    id?: string
-    name?: string
-    color?: string
-    kind?: "user" | "agent"
-    model?: string
-    avatarUrl?: string
-  }
-  cursor?: { x: number; y: number } | null
-  selection?: string[]
-  activity?: string | null
-}
+import {
+  type Gestures,
+  readSharedElements,
+  type SharedElements,
+  shareGestures,
+  updateSharedElements,
+} from "./shared-elements"
+import type { CollaborationActions, CollaborationOptions, CollaborationState } from "./types"
+import type { AwarenessState } from "./use-peers"
 
 interface Connection {
   ydoc: Y.Doc
-  provider: HocuspocusProvider
+  nodes: SharedElements<Node>
+  edges: SharedElements<Edge>
+  gestures: Gestures
   undoManager: Y.UndoManager
+  publish: <K extends keyof AwarenessState>(field: K, value: AwarenessState[K]) => void
   close: () => void
 }
 
@@ -37,7 +28,7 @@ export interface CanvasSession {
   actions: CollaborationActions
 }
 
-const CURSOR_INTERVAL_MS = 40
+const SEND_INTERVAL_MS = 40
 
 export function createCanvasSession({
   serverUrl,
@@ -51,18 +42,19 @@ export function createCanvasSession({
     name: user?.name ?? "Anonymous",
     color: user?.color ?? getRandomUserColor(),
   }
-
-  const listeners = new Set<() => void>()
-  let connection: Connection | undefined
-  let state: CollaborationState = {
+  const closedState: CollaborationState = {
     nodes: [],
     edges: [],
     status: "disconnected",
     self,
-    users: [],
+    awareness: null,
     canUndo: false,
     canRedo: false,
   }
+
+  const listeners = new Set<() => void>()
+  let connection: Connection | undefined
+  let state = closedState
 
   function setState(change: Partial<CollaborationState>) {
     state = { ...state, ...change }
@@ -71,23 +63,17 @@ export function createCanvasSession({
 
   function open(): Connection {
     const ydoc = new Y.Doc()
-    const nodesMap = ydoc.getMap("nodes")
-    const edgesMap = ydoc.getMap("edges")
-
-    const showShared = () =>
-      setState({
-        nodes: readSharedElements<Node>(ydoc.getMap("nodes"), state.nodes),
-        edges: readSharedElements<Edge>(ydoc.getMap("edges"), state.edges),
-      })
+    const nodes: SharedElements<Node> = ydoc.getMap("nodes")
+    const edges: SharedElements<Edge> = ydoc.getMap("edges")
 
     const provider = new HocuspocusProvider({
       url: `${serverUrl}/${canvasId}`,
       name: canvasId,
       document: ydoc,
       token: token ?? "",
+      flushDelay: SEND_INTERVAL_MS,
       onConnect: () => setState({ status: "connected", error: undefined }),
       onClose: () => setState({ status: "disconnected" }),
-      onSynced: showShared,
       onAuthenticationFailed: ({ reason }) => setState({ status: "error", error: reason }),
       onStatus: ({ status }) => {
         if (status === WebSocketStatus.Connecting) setState({ status: "connecting" })
@@ -98,8 +84,9 @@ export function createCanvasSession({
       cursor: null,
       selection: [],
     })
+    setState({ awareness: provider.awareness })
 
-    const undoManager = new Y.UndoManager([nodesMap, edgesMap], {
+    const undoManager = new Y.UndoManager([nodes, edges], {
       trackedOrigins: new Set([clientId]),
     })
     const showUndoState = () =>
@@ -107,61 +94,48 @@ export function createCanvasSession({
     undoManager.on("stack-item-added", showUndoState)
     undoManager.on("stack-item-popped", showUndoState)
 
-    const showRemoteChange = (_event: Y.YMapEvent<unknown>, transaction: Y.Transaction) => {
-      if (transaction.origin !== clientId) showShared()
+    const showRemoteNodes = (event: Y.YMapEvent<Node>, { origin }: Y.Transaction) => {
+      if (origin === clientId) return
+      setState({ nodes: readSharedElements(nodes, state.nodes, event.keysChanged) })
     }
-    nodesMap.observe(showRemoteChange)
-    edgesMap.observe(showRemoteChange)
-
-    const showUsers = () => setState({ users: readOtherUsers(provider) })
-    provider.awareness?.on("change", showUsers)
+    const showRemoteEdges = (event: Y.YMapEvent<Edge>, { origin }: Y.Transaction) => {
+      if (origin === clientId) return
+      setState({ edges: readSharedElements(edges, state.edges, event.keysChanged) })
+    }
+    nodes.observe(showRemoteNodes)
+    edges.observe(showRemoteEdges)
 
     return {
       ydoc,
-      provider,
+      nodes,
+      edges,
+      gestures: new Map(),
       undoManager,
+      publish: (field, value) => provider.awareness?.setLocalStateField(field, value),
       close: () => {
-        nodesMap.unobserve(showRemoteChange)
-        edgesMap.unobserve(showRemoteChange)
-        provider.awareness?.off("change", showUsers)
+        nodes.unobserve(showRemoteNodes)
+        edges.unobserve(showRemoteEdges)
         undoManager.destroy()
-        provider.disconnect()
         provider.destroy()
         ydoc.destroy()
       },
     }
   }
 
-  function updateNodes(update: ElementUpdate<Node>) {
+  const updateNodes: CollaborationActions["updateNodes"] = (update) => {
+    if (!connection) return
+    const { ydoc, nodes, gestures, publish } = connection
+    const wasInGesture = gestures.size > 0
     setState({ nodes: update(state.nodes) })
-    const ydoc = connection?.ydoc
-    ydoc?.transact(() => updateSharedElements<Node>(ydoc.getMap("nodes"), update), clientId)
+    ydoc.transact(() => updateSharedElements(nodes, update, gestures), clientId)
+    if (wasInGesture || gestures.size > 0) publish("gestures", shareGestures(gestures))
   }
 
-  function updateEdges(update: ElementUpdate<Edge>) {
+  const updateEdges: CollaborationActions["updateEdges"] = (update) => {
+    if (!connection) return
+    const { ydoc, edges } = connection
     setState({ edges: update(state.edges) })
-    const ydoc = connection?.ydoc
-    ydoc?.transact(() => updateSharedElements<Edge>(ydoc.getMap("edges"), update), clientId)
-  }
-
-  let cursorTimer: ReturnType<typeof setTimeout> | undefined
-  let cursorSentAt = 0
-
-  function updateCursor(position: { x: number; y: number } | null) {
-    const awareness = connection?.provider.awareness
-    if (!awareness) return
-
-    clearTimeout(cursorTimer)
-    const send = () => {
-      cursorSentAt = performance.now()
-      awareness.setLocalStateField("cursor", position)
-    }
-    const wait = CURSOR_INTERVAL_MS - (performance.now() - cursorSentAt)
-    if (!position || wait <= 0) {
-      send()
-    } else {
-      cursorTimer = setTimeout(send, wait)
-    }
+    ydoc.transact(() => updateSharedElements(edges, update), clientId)
   }
 
   return {
@@ -171,9 +145,9 @@ export function createCanvasSession({
       return () => {
         listeners.delete(listener)
         if (listeners.size > 0) return
-        clearTimeout(cursorTimer)
         connection?.close()
         connection = undefined
+        state = closedState
       }
     },
     getSnapshot: () => state,
@@ -182,28 +156,8 @@ export function createCanvasSession({
       updateEdges,
       undo: () => connection?.undoManager.undo(),
       redo: () => connection?.undoManager.redo(),
-      updateCursor,
-      updateSelection: (nodeIds) =>
-        connection?.provider.awareness?.setLocalStateField("selection", nodeIds),
+      updateCursor: (position) => connection?.publish("cursor", position),
+      updateSelection: (nodeIds) => connection?.publish("selection", nodeIds),
     },
   }
-}
-
-function readOtherUsers({ awareness }: HocuspocusProvider): UserPresence[] {
-  if (!awareness) return []
-  const states: Map<number, AwarenessState> = awareness.getStates()
-  return Array.from(states)
-    .filter(([clientId]) => clientId !== awareness.clientID)
-    .map(([clientId, { user, cursor, selection, activity }]) => ({
-      clientId,
-      id: user?.id ?? "unknown",
-      name: user?.name ?? "Anonymous",
-      color: user?.color ?? "#888",
-      kind: user?.kind ?? "user",
-      model: user?.model,
-      avatarUrl: user?.avatarUrl,
-      activity: activity ?? undefined,
-      cursor: cursor ?? undefined,
-      selection,
-    }))
 }

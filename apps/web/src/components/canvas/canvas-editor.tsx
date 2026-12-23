@@ -3,7 +3,6 @@ import {
   Background,
   Controls,
   type Edge,
-  MiniMap,
   type Node,
   type NodeTypes,
   type OnConnect,
@@ -14,20 +13,23 @@ import {
   type ReactFlowInstance,
   SelectionMode,
 } from "@xyflow/react"
-import { useCallback, useRef } from "react"
+import { lazy, Suspense, useCallback, useMemo, useRef } from "react"
 import "@xyflow/react/style.css"
 
 import { ImageNode, TextNode, VideoNode } from "@workspace/canvas/components/nodes"
-import {
-  ConnectionStatusBadge,
-  FocusOverlay,
-  Toolbar,
-  UserCursors,
-} from "@workspace/canvas/components/plugins"
+import { Toolbar } from "@workspace/canvas/components/plugins"
 import { useKeyboardShortcuts } from "@workspace/canvas/hooks"
 import { createImageNode, createTextNode, createVideoNode } from "@workspace/canvas/lib"
-import { createElementId } from "@workspace/commands"
+import { withKnownLayout } from "@workspace/canvas/lib/node-layout"
+import { createElementId } from "@workspace/commands/ids"
 import { useYjsCollaboration } from "@/hooks/collaboration"
+import { PeerCursors, PeerMiniMap, PeopleBadge } from "./presence"
+
+const FocusOverlay = lazy(() =>
+  import("@workspace/canvas/components/plugins/focus-overlay").then(({ FocusOverlay }) => ({
+    default: FocusOverlay,
+  }))
+)
 
 const nodeTypes: NodeTypes = {
   image: ImageNode,
@@ -35,10 +37,8 @@ const nodeTypes: NodeTypes = {
   video: VideoNode,
 }
 
-const getCssVar = (name: string) =>
-  typeof document !== "undefined"
-    ? getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-    : ""
+const PAN_BUTTONS = [1, 2]
+const PRO_OPTIONS = { hideAttribution: true }
 
 interface CanvasEditorProps {
   canvasId: string
@@ -64,7 +64,7 @@ export function CanvasEditor({
     edges,
     status,
     self,
-    users,
+    awareness,
     error,
     canUndo,
     canRedo,
@@ -75,6 +75,8 @@ export function CanvasEditor({
     updateCursor,
     updateSelection,
   } = useYjsCollaboration({ serverUrl, canvasId, token, user })
+
+  const laidOutNodes = useMemo(() => nodes.map(withKnownLayout), [nodes])
 
   const shortcutsRef = useKeyboardShortcuts({ onUndo: undo, onRedo: redo })
 
@@ -167,15 +169,11 @@ export function CanvasEditor({
       </div>
 
       <div className="absolute right-4 top-4 z-10">
-        <ConnectionStatusBadge
-          status={status}
-          people={[{ key: "self", ...self }, ...users.map((u) => ({ ...u, key: u.clientId }))]}
-          error={error}
-        />
+        <PeopleBadge awareness={awareness} self={self} status={status} error={error} />
       </div>
 
       <ReactFlow
-        nodes={nodes}
+        nodes={laidOutNodes}
         edges={edges}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
@@ -188,23 +186,21 @@ export function CanvasEditor({
           reactFlowRef.current = instance
         }}
         fitView
-        proOptions={{ hideAttribution: true }}
+        onlyRenderVisibleElements
+        proOptions={PRO_OPTIONS}
         selectionOnDrag
         selectionMode={SelectionMode.Partial}
-        panOnDrag={[1, 2]}
+        panOnDrag={PAN_BUTTONS}
         panOnScroll
         panOnScrollMode={PanOnScrollMode.Free}
       >
         <Background />
         <Controls />
-        <MiniMap
-          nodeColor={(node) => {
-            const selectedByOthers = users.some((u) => u.selection?.includes(node.id))
-            return selectedByOthers ? getCssVar("--warning") : getCssVar("--secondary")
-          }}
-        />
-        <UserCursors users={users} />
-        <FocusOverlay />
+        <PeerMiniMap awareness={awareness} />
+        <PeerCursors awareness={awareness} />
+        <Suspense fallback={null}>
+          <FocusOverlay />
+        </Suspense>
       </ReactFlow>
     </div>
   )

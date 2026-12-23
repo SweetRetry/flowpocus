@@ -44,9 +44,7 @@ describe("executeCanvasCommandInDocument", () => {
 
     const replay = executeCanvasCommandInDocument(document, "canvas-1", request)
 
-    assert.equal(replay.replayed, true)
-    assert.equal(replay.result.nodeId, first.result.nodeId)
-    assert.equal(replay.executedAt, first.executedAt)
+    assert.deepEqual(replay, { ...first, replayed: true })
     assert.equal(document.getMap("nodes").size, 1)
   })
 

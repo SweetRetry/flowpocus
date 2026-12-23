@@ -1,4 +1,4 @@
-import { createElementId } from "@workspace/commands"
+import { createElementId } from "@workspace/commands/ids"
 import type { Node } from "@xyflow/react"
 
 export interface CreateImageNodeOptions {

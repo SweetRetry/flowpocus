@@ -1,13 +1,11 @@
 import crypto from "node:crypto"
-import { Database } from "@hocuspocus/extension-database"
 import type { Extension } from "@hocuspocus/server"
 import { Hocuspocus } from "@hocuspocus/server"
-import { type CanvasEdge, type CanvasNode, canvases, db } from "@workspace/database"
-import { and, eq, sql } from "drizzle-orm"
-import * as Y from "yjs"
+import { canvases, db } from "@workspace/database"
 import { createLogger } from "../lib/logger"
 import { type CanvasPlacement, createCluster } from "../placement"
 import { type AuthenticatedUser, authenticate } from "./authentication"
+import { persistenceExtension } from "./persistence"
 
 const logger = createLogger("hocuspocus")
 
@@ -56,80 +54,6 @@ function createHocuspocusInstance(
   placement: CanvasPlacement,
   clusterExtensions: Extension[]
 ): Hocuspocus {
-  const extensions: Extension[] = [ownershipExtension(placement), ...clusterExtensions]
-
-  extensions.push(
-    new Database({
-      fetch: async ({ documentName }) => {
-        const canvasId = documentName
-        logger.debug({ canvasId }, "Fetching canvas state")
-
-        try {
-          const canvas = await db.query.canvases.findFirst({
-            where: eq(canvases.id, canvasId),
-            columns: { yjsUpdate: true },
-          })
-
-          if (!canvas?.yjsUpdate) {
-            logger.debug({ canvasId }, "No existing state found, starting fresh")
-            return null
-          }
-
-          return canvas.yjsUpdate
-        } catch (error) {
-          logger.error({ error, canvasId }, "Failed to fetch canvas")
-          throw error
-        }
-      },
-
-      store: async ({ documentName, state }) => {
-        const canvasId = documentName
-        logger.debug({ canvasId, stateSize: state.length }, "Storing canvas state")
-
-        try {
-          const stateCopy = new Uint8Array(state)
-
-          const ydoc = new Y.Doc()
-          Y.applyUpdate(ydoc, stateCopy)
-
-          const nodesMap = ydoc.getMap<CanvasNode>("nodes")
-          const edgesMap = ydoc.getMap<CanvasEdge>("edges")
-
-          const nodes = Array.from(nodesMap.values())
-          const edges = Array.from(edgesMap.values())
-
-          const stored = await db
-            .update(canvases)
-            .set({
-              nodes,
-              edges,
-              yjsUpdate: Buffer.from(stateCopy),
-              version: sql`${canvases.version} + 1`,
-              updatedAt: new Date(),
-            })
-            .where(and(eq(canvases.id, canvasId), placement.fence(canvasId)))
-            .returning({ id: canvases.id })
-
-          if (stored.length === 0) {
-            logger.warn(
-              { canvasId, instanceId },
-              "Store skipped: this instance no longer owns the canvas"
-            )
-            return
-          }
-
-          logger.debug(
-            { canvasId, nodeCount: nodes.length, edgeCount: edges.length },
-            "Canvas state persisted"
-          )
-        } catch (error) {
-          logger.error({ error, canvasId }, "Failed to store canvas")
-          throw error
-        }
-      },
-    })
-  )
-
   return new Hocuspocus({
     name: "flowpocus-collaboration",
     quiet: true,
@@ -165,7 +89,11 @@ function createHocuspocusInstance(
       logger.debug({ canvasId: documentName }, "Document unloaded from memory")
     },
 
-    extensions,
+    extensions: [
+      ownershipExtension(placement),
+      ...clusterExtensions,
+      persistenceExtension(placement),
+    ],
   })
 }
 

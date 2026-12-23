@@ -39,12 +39,14 @@
     "knip": "knip",
     "verify": "pnpm lint && pnpm format:check && pnpm knip && pnpm typecheck && pnpm test && pnpm build",
     "verify:canvas": "node scripts/verify-canvas.mjs",
+    "bench:canvas": "node scripts/bench-canvas.mjs",
     "db:generate": "pnpm --filter @workspace/database db:generate",
     "db:migrate": "pnpm --filter @workspace/database db:migrate",
     "db:studio": "pnpm --filter @workspace/database db:studio",
     "prepare": "lefthook install"
   },
   "devDependencies": {
+    "@hocuspocus/provider": "^4.11.0",
     "knip": "^6.57.0",
     "lefthook": "^2.3.3",
     "oxc-parser": "^0.164.0",
@@ -52,7 +54,8 @@
     "oxlint": "^1.99.0",
     "playwright": "^1.66.1",
     "tsrs": "^7.1.0",
-    "turbo": "^2.11.17"
+    "turbo": "^2.11.17",
+    "yjs": "^13.6.33"
   },
   "packageManager": "pnpm@12.30.1",
   "engines": {

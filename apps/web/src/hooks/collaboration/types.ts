@@ -1,8 +1,9 @@
-import type { ConnectionStatus, UserPresence } from "@workspace/canvas/types/collaboration"
+import type { HocuspocusProvider } from "@hocuspocus/provider"
+import type { ConnectionStatus } from "@workspace/canvas/types/collaboration"
 import type { Edge, Node } from "@xyflow/react"
 import type { ElementUpdate } from "./shared-elements"
 
-export type { ConnectionStatus, UserPresence }
+export type Awareness = NonNullable<HocuspocusProvider["awareness"]>
 
 export interface CollaborationOptions {
   serverUrl: string
@@ -20,7 +21,7 @@ export interface CollaborationState {
   edges: Edge[]
   status: ConnectionStatus
   self: { name: string; color: string }
-  users: UserPresence[]
+  awareness: Awareness | null
   error?: string
   canUndo: boolean
   canRedo: boolean

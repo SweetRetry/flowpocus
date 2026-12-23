@@ -21,7 +21,12 @@ const pointSchema = z.object({ x: z.number(), y: z.number() })
 type Point = z.infer<typeof pointSchema>
 
 const lingerTimers = new Map<string, NodeJS.Timeout>()
-let clock = Date.now()
+let lastClock = 0
+
+function nextClockEvenAfterRestart() {
+  lastClock = Math.max(lastClock + 1, Date.now())
+  return lastClock
+}
 
 function awarenessClientId(canvasId: string, name: string): number {
   const digest = createHash("sha256").update(`${canvasId}\0${name}`).digest()
@@ -29,11 +34,10 @@ function awarenessClientId(canvasId: string, name: string): number {
 }
 
 function publish(document: Document, clientId: number, state: object | null) {
-  clock = Math.max(clock + 1, Date.now())
   const update = encoding.createEncoder()
   encoding.writeVarUint(update, 1)
   encoding.writeVarUint(update, clientId)
-  encoding.writeVarUint(update, clock)
+  encoding.writeVarUint(update, nextClockEvenAfterRestart())
   encoding.writeVarString(update, JSON.stringify(state))
   applyAwarenessUpdate(document.awareness, encoding.toUint8Array(update), "agent-presence")
 }

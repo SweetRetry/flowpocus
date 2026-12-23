@@ -10,8 +10,10 @@ import type { CanvasNode } from "@workspace/database"
 import type * as Y from "yjs"
 import { z } from "zod"
 
-interface StoredCanvasCommandReceipt extends Omit<CanvasCommandReceipt, "replayed"> {
+interface CommandLogEntry {
   requestHash: string
+  executedAt: string
+  nodeId: string
 }
 
 export class CanvasCommandError extends Error {
@@ -26,27 +28,16 @@ export class CanvasCommandError extends Error {
   }
 }
 
-function createNode(input: CreateNodeInput, nodes: Y.Map<CanvasNode>): Record<string, unknown> {
-  const nodeId = input.id ?? createElementId()
-
-  if (nodes.has(nodeId)) {
-    throw new CanvasCommandError(
-      "NODE_ID_CONFLICT",
-      409,
-      `Node ${nodeId} already exists on this canvas`
-    )
-  }
-
+function buildNode(input: CreateNodeInput, nodeId: string): CanvasNode {
   const baseNode = {
     id: nodeId,
     type: input.type,
     position: input.position,
   }
-  let node: CanvasNode
 
   switch (input.type) {
     case "text":
-      node = {
+      return {
         ...baseNode,
         width: input.width ?? 240,
         height: input.height ?? 160,
@@ -55,9 +46,8 @@ function createNode(input: CreateNodeInput, nodes: Y.Map<CanvasNode>): Record<st
           content: input.content ?? "",
         },
       }
-      break
     case "image":
-      node = {
+      return {
         ...baseNode,
         width: input.width ?? 200,
         height: input.height ?? 150,
@@ -66,9 +56,8 @@ function createNode(input: CreateNodeInput, nodes: Y.Map<CanvasNode>): Record<st
           imageUrl: input.imageUrl ?? `https://picsum.photos/seed/${nodeId}/400/300`,
         },
       }
-      break
     case "video":
-      node = {
+      return {
         ...baseNode,
         width: input.width ?? 320,
         height: input.height ?? 180,
@@ -77,11 +66,7 @@ function createNode(input: CreateNodeInput, nodes: Y.Map<CanvasNode>): Record<st
           videoUrl: input.videoUrl ?? "https://www.w3schools.com/html/mov_bbb.mp4",
         },
       }
-      break
   }
-
-  nodes.set(nodeId, node)
-  return { nodeId, node }
 }
 
 export interface CommandFocus {
@@ -129,37 +114,50 @@ export function executeCanvasCommandInDocument(
   const requestHash = createHash("sha256")
     .update(JSON.stringify({ name: request.name, input: parsedInput.data }))
     .digest("hex")
-  const commandLog = document.getMap<StoredCanvasCommandReceipt>("_serverCommands")
+  const commandLog = document.getMap<CommandLogEntry>("_serverCommands")
   const nodes = document.getMap<CanvasNode>("nodes")
   let receipt: CanvasCommandReceipt | undefined
+
+  const receiptFor = (
+    { nodeId, executedAt }: CommandLogEntry,
+    replayed: boolean
+  ): CanvasCommandReceipt => ({
+    commandId: request.commandId,
+    canvasId,
+    name: request.name,
+    status: "completed",
+    result: { nodeId, node: buildNode(parsedInput.data, nodeId) },
+    executedAt,
+    replayed,
+  })
 
   document.transact(() => {
     const existing = commandLog.get(request.commandId)
     if (existing) {
-      const { requestHash: storedHash, ...storedReceipt } = existing
-      if (storedHash !== requestHash) {
+      if (existing.requestHash !== requestHash) {
         throw new CanvasCommandError(
           "COMMAND_ID_CONFLICT",
           409,
           `Command ID ${request.commandId} was already used with a different request`
         )
       }
-
-      receipt = { ...storedReceipt, replayed: true }
+      receipt = receiptFor(existing, true)
       return
     }
 
-    const result = createNode(parsedInput.data, nodes)
-    const completed = {
-      commandId: request.commandId,
-      canvasId,
-      name: request.name,
-      status: "completed" as const,
-      result,
-      executedAt: new Date().toISOString(),
+    const nodeId = parsedInput.data.id ?? createElementId()
+    if (nodes.has(nodeId)) {
+      throw new CanvasCommandError(
+        "NODE_ID_CONFLICT",
+        409,
+        `Node ${nodeId} already exists on this canvas`
+      )
     }
-    commandLog.set(request.commandId, { ...completed, requestHash })
-    receipt = { ...completed, replayed: false }
+
+    const entry = { requestHash, executedAt: new Date().toISOString(), nodeId }
+    nodes.set(nodeId, buildNode(parsedInput.data, nodeId))
+    commandLog.set(request.commandId, entry)
+    receipt = receiptFor(entry, false)
   }, `server-command:${request.commandId}`)
 
   if (!receipt) {

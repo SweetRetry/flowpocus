@@ -25,7 +25,7 @@ function TextNodeComponent({ id, data, selected, width, height }: NodeProps<Node
       height={height}
       containerClassName="bg-card"
     >
-      <TextContent content={content} onContentChange={handleContentChange} />
+      <TextContent content={content} onContentChange={handleContentChange} scrollable={selected} />
     </BaseNodeWrapper>
   )
 }

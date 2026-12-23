@@ -22,6 +22,21 @@ const SERVER_ERROR_CLOSE_CODE = 1011
 
 const peers = new WeakMap<WebSocketLike, Promise<Peer>>()
 
+const MIN_BYTES_WORTH_COMPRESSING = 1024
+
+function compressing(
+  socket: Pick<Bun.ServerWebSocket<unknown>, "send" | "close" | "readyState">
+): WebSocketLike {
+  return {
+    send: (frame: Uint8Array<ArrayBuffer>) =>
+      socket.send(frame, frame.byteLength >= MIN_BYTES_WORTH_COMPRESSING),
+    close: (code, reason) => socket.close(code, reason),
+    get readyState() {
+      return socket.readyState
+    },
+  }
+}
+
 const dropFrameOfFailedPeer = () => undefined
 
 function forward(socket: WebSocketLike, use: (peer: Peer) => void) {
@@ -91,7 +106,7 @@ function relayToOwner(
   })
 }
 
-const app = new Elysia({ serve: { reusePort: false } })
+const app = new Elysia({ serve: { reusePort: false }, websocket: { perMessageDeflate: true } })
   .use(cors())
   .use(
     openapi({
@@ -122,7 +137,7 @@ const app = new Elysia({ serve: { reusePort: false } })
         new URL(request.url).searchParams.get("token") ??
         request.headers.get("Authorization") ??
         undefined
-      const peer = openPeer(ws.raw, request, params.canvasId, token)
+      const peer = openPeer(compressing(ws.raw), request, params.canvasId, token)
       peer.catch((error: unknown) => {
         logger.warn({ canvasId: params.canvasId, error: String(error) }, "Could not open canvas")
         ws.raw.close(SERVER_ERROR_CLOSE_CODE, "Could not open canvas")

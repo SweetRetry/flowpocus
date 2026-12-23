@@ -7,7 +7,7 @@ const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
 const GENERATED = /(^|\/)routeTree\.gen\.ts$/
 
 const NO_COMMENT =
-  "Comments are not allowed, including lint and type suppressions. Say it with a name, a type, or a test. A reason the code cannot show gets one line in docs/ARCHITECTURE.md."
+  "Comments are not allowed, including lint and type suppressions. Say it with a name, a type, or a test. A reason the code cannot show gets one line in the matching decision in docs/adr."
 const NO_TYPE_PREDICATE =
   "Type predicates are unchecked assertions. Parse with a Zod schema, look the value up, or narrow it inline."
 const NO_DEFINITE =

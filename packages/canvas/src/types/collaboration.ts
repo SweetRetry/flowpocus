@@ -10,5 +10,4 @@ export interface UserPresence {
   avatarUrl?: string
   activity?: string
   cursor?: { x: number; y: number }
-  selection?: string[]
 }

@@ -1,23 +1,11 @@
-import { spawn } from "node:child_process"
-import { once } from "node:events"
 import { mkdir, writeFile } from "node:fs/promises"
-import { createServer } from "node:net"
 import { resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
-import { chromium } from "playwright"
+import { freePort, launchBrowser, requestJson, startProcess, waitFor } from "./lib/harness.mjs"
 
 const AGENT_NODES = 20
 const LOCAL_FIELDS = ["selected", "dragging", "resizing", "measured"]
-
-async function freePort() {
-  const probe = createServer().listen(0)
-  await once(probe, "listening")
-  const { port } = probe.address()
-  probe.close()
-  await once(probe, "close")
-  return port
-}
 
 const { values: args } = parseArgs({
   options: {
@@ -32,53 +20,16 @@ const backend = `http://localhost:${backendPort}`
 const web = `http://localhost:${webPort}`
 const out = resolve(args.out)
 
-function startApp() {
-  const app = spawn("pnpm", ["dev"], {
-    detached: true,
+const startApp = () =>
+  startProcess("pnpm", ["dev"], {
     env: {
-      ...process.env,
       PORT: String(backendPort),
       WEB_PORT: String(webPort),
       VITE_WS_URL: `ws://localhost:${backendPort}/collaboration`,
     },
-    stdio: ["ignore", "pipe", "pipe"],
   })
-  const output = []
-  app.stdout.on("data", (chunk) => output.push(chunk))
-  app.stderr.on("data", (chunk) => output.push(chunk))
-  return {
-    output: () => Buffer.concat(output).toString(),
-    running: () => app.exitCode === null,
-    async stop() {
-      if (app.exitCode !== null) return
-      process.kill(-app.pid, "SIGINT")
-      await Promise.race([once(app, "exit"), sleep(10_000)])
-    },
-  }
-}
 
-async function waitFor(what, check, timeoutMs = 60_000) {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const value = await check()
-    if (value) return value
-    await sleep(100)
-  }
-  throw new Error(`Timed out waiting for ${what}`)
-}
-
-async function request(path, init) {
-  const response = await fetch(`${backend}${path}`, {
-    ...init,
-    headers: { "content-type": "application/json" },
-  })
-  if (!response.ok) {
-    throw new Error(
-      `${path} answered ${response.status}. Is PostgreSQL running and migrated (pnpm db:migrate)?`
-    )
-  }
-  return response.json()
-}
+const request = (path, init) => requestJson(`${backend}${path}`, init)
 
 const addNode = (canvasId, id, position) =>
   request(`/api/commands/${canvasId}`, {
@@ -90,7 +41,7 @@ const addNode = (canvasId, id, position) =>
     }),
   })
 
-async function dragUntil(page, node, isDone) {
+async function dragUntil(page, node, isDone, beforeDrop) {
   const box = await node.boundingBox()
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
@@ -101,17 +52,10 @@ async function dragUntil(page, node, isDone) {
     await sleep(16)
   }
   await page.mouse.move(x + 80, y + 80)
+  await sleep(300)
+  const midDrag = await beforeDrop()
   await page.mouse.up()
-}
-
-async function launchBrowser() {
-  try {
-    return await chromium.launch()
-  } catch (error) {
-    throw new Error("Chromium is missing. Run: pnpm exec playwright install chromium", {
-      cause: error,
-    })
-  }
+  return midDrag
 }
 
 async function verify(browser, canvasId) {
@@ -120,12 +64,20 @@ async function verify(browser, canvasId) {
   const agentNodesIn = (nodes) => nodes.filter((node) => agentIds.includes(node.id)).length
 
   await addNode(canvasId, "person", { x: 0, y: 0 })
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   const pageErrors = []
-  page.on("pageerror", (error) => pageErrors.push(error.message))
-  await page.goto(`${web}/canvas/${canvasId}?user=alice`)
-  const person = page.locator('.react-flow__node[data-id="person"]')
-  await person.waitFor()
+  const openAs = async (user) => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    page.on("pageerror", (error) => pageErrors.push(error.message))
+    await page.goto(`${web}/canvas/${canvasId}?user=${user}`)
+    const person = page.locator('.react-flow__node[data-id="person"]')
+    await person.waitFor()
+    return { page, person }
+  }
+  const { page, person } = await openAs("alice")
+  const viewer = await openAs("bob")
+  const positionOf = (list) => list.find((node) => node.id === "person")?.position
+  const shownAt = () => viewer.person.evaluate((node) => node.style.transform)
+  const shownBeforeDrag = await shownAt()
 
   let commandsDone = false
   const commands = Promise.all(
@@ -136,20 +88,45 @@ async function verify(browser, canvasId) {
   ).finally(() => {
     commandsDone = true
   })
-  await dragUntil(page, person, () => commandsDone)
+  const midDrag = await dragUntil(
+    page,
+    person,
+    () => commandsDone,
+    async () => ({ shown: await shownAt(), shared: positionOf(await readNodes()) })
+  )
   const receipts = await commands
   await sleep(1000)
 
   const nodes = await readNodes()
-  const shownInBrowser = await page.locator('.react-flow__node[data-id^="agent-"]').count()
   await page.locator(".react-flow__controls-fitview").click()
   await sleep(500)
+  const shownInBrowser = await page.locator('.react-flow__node[data-id^="agent-"]').count()
   await page.screenshot({ path: resolve(out, "canvas.png") })
 
   await page.keyboard.press("ControlOrMeta+z")
   await sleep(1000)
   const afterUndo = await readNodes()
-  const positionOf = (list) => list.find((node) => node.id === "person")?.position
+
+  const handlesAt = await person.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const zoom = box.width / node.offsetWidth
+    return Array.from(node.querySelectorAll(".react-flow__handle"), (handle) => {
+      const { x, y, width, height } = handle.getBoundingClientRect()
+      return [
+        (x + width / 2 - box.x) / box.width,
+        (y + height / 2 - box.y) / box.height,
+        width / zoom,
+      ].map((value) => Math.round(value * 100) / 100)
+    }).join(" | ")
+  })
+
+  await person.getByRole("button", { name: "Edit text" }).click()
+  await page.keyboard.type("typed ")
+  await page.mouse.move(640, 790)
+  for (let step = 0; step < 20; step++) await page.mouse.wheel(0, 300)
+  await person.waitFor({ state: "detached" })
+  await sleep(500)
+  const typed = (await readNodes()).find((node) => node.id === "person")?.data.content
 
   return {
     "every command returned a receipt": [
@@ -164,7 +141,14 @@ async function verify(browser, canvasId) {
       0,
     ],
     "undo leaves agent nodes alone": [agentNodesIn(afterUndo), AGENT_NODES],
-    "undo moves the dragged node back": [positionOf(afterUndo)?.x !== positionOf(nodes)?.x, true],
+    "a viewer sees the node move before it is dropped": [midDrag.shown !== shownBeforeDrag, true],
+    "the document changes only on drop": [midDrag.shared?.x, 0],
+    "one undo takes back the whole drag": [positionOf(afterUndo)?.x, 0],
+    "text typed into a node that scrolls out of view is kept": [
+      typed?.includes("typed ") ?? false,
+      true,
+    ],
+    "handles sit where withKnownLayout assumes": [handlesAt, "0,0.5,6 | 1,0.5,6"],
     "the page threw no errors": [pageErrors.length, 0],
   }
 }

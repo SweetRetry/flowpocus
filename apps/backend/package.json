@@ -18,7 +18,6 @@
   "dependencies": {
     "@elysiajs/cors": "^1.4.3",
     "@elysiajs/openapi": "^1.4.17",
-    "@hocuspocus/extension-database": "^4.11.0",
     "@hocuspocus/extension-redis": "^4.11.0",
     "@hocuspocus/server": "^4.11.0",
     "@modelcontextprotocol/sdk": "1.32.3",

@@ -43,3 +43,6 @@ status: accepted
 - 写库带 fencing。租约条件（`EXISTS canvas_leases ... owner_id = 本实例`）直接写在 `store` 的 UPDATE 语句里，检查和写入是同一条语句。丢了租约的实例写库时匹配不到行，只会记一条告警。它的客户端会在下一次续约时被断开，重连后把本地 Y.Doc 里的编辑同步给新 owner。早先的实现是先检查、再写入。一个在两步之间卡住超过 TTL 的旧 owner，会在新 owner 写完并卸载之后，用旧状态覆盖库里的数据。`lease.test.ts` 里有这个时序的测试。
 - fence 的子查询带 `FOR SHARE`。在 PostgreSQL 的 READ COMMITTED 下，普通子查询读的是语句开始时的快照，可能看不到一个正在提交的接管。`FOR SHARE` 让写库先等这个接管提交，再按最新的 owner 重新判断。`lease.test.ts` 里有一个测试，用一个未提交的接管事务验证这一点；去掉 `FOR SHARE` 后它会失败。
 - 第二种平台实现会检验这个接口。Durable Objects 这类平台同时换掉了运行时（例如 Workers 里跑不了 Node 的 `ws` 和常驻的 `pg` 连接池），所以 `CanvasPlacement` 只是归属这一层的接缝，不是整套后端的移植层。
+- `ownershipExtension` 必须排在 `persistenceExtension` 之前。加载时先占到租约，再从数据库读状态，否则读到的可能是旧 owner 还没写完的内容。
+- 实例关闭时先断开连接，等文档存盘并卸载，最后才释放租约。顺序反过来，存盘会因为租约已经不在而被跳过，丢掉最后的编辑。
+- 丢了租约的存盘只记告警，不报错也不重试。仍连着的客户端重连后会把这些编辑带给新 owner。

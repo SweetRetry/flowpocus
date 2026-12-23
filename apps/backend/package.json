@@ -13,7 +13,7 @@
     "build": "bun build src/index.ts --outdir dist --target bun",
     "start": "bun dist/index.js",
     "test": "bun test --parallel",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@elysiajs/cors": "^1.4.3",
@@ -34,6 +34,6 @@
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
-    "typescript": "^7.1.2"
+    "tsrs": "^7.1.0"
   }
 }

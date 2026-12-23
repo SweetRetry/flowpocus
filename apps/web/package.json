@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@hocuspocus/provider": "^4.11.0",
@@ -32,6 +32,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@workspace/typescript-config": "workspace:*",
+    "tsrs": "^7.1.0",
     "typescript": "^7.1.2"
   }
 }

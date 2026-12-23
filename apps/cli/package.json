@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsdown",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@workspace/commands": "workspace:*",
@@ -23,7 +23,7 @@
     "@workspace/typescript-config": "workspace:*",
     "tsdown": "^0.23.11",
     "tsx": "^4.23.16",
-    "typescript": "^7.1.2"
+    "tsrs": "^7.1.0"
   },
   "engines": {
     "node": ">=26"

@@ -166,7 +166,7 @@ flowpocus/
 | `pnpm dev` | Start development servers |
 | `pnpm build` | Build all packages |
 | `pnpm test` | Run tests |
-| `pnpm typecheck` | Run TypeScript type checking |
+| `pnpm typecheck` | Type-check every package with [tsrs](https://github.com/oxc-project/tsrs) |
 | `pnpm lint` | Run Biome checks |
 | `pnpm check` | Run Biome with auto-fix |
 | `pnpm knip` | Find unused files, exports, and dependencies |

@@ -1,6 +1,6 @@
 import { useReactFlow } from "@xyflow/react"
 import { AnimatePresence, motion } from "motion/react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
 import { useFocusModeActions, useFocusModeState } from "../../hooks/use-focus-mode"
 import { FocusContent } from "./focus-content"
@@ -22,14 +22,13 @@ function FocusOverlayContent() {
     [exitFocusMode]
   )
 
-  useEffect(() => {
-    if (!focusInfo) return
+  const exitOnEscape = useCallback(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") exitFocusMode()
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [focusInfo, exitFocusMode])
+  }, [exitFocusMode])
 
   const shouldRender = focusInfo && node
 
@@ -38,6 +37,7 @@ function FocusOverlayContent() {
       {shouldRender && (
         <motion.div
           key="focus-overlay"
+          ref={exitOnEscape}
           className="fixed inset-0 z-[9999]"
           initial={{ backgroundColor: "rgba(0, 0, 0, 0)" }}
           animate={{ backgroundColor: "rgba(0, 0, 0, 0.6)", backdropFilter: "blur(4px)" }}
@@ -82,12 +82,18 @@ function FocusOverlayContent() {
   )
 }
 
+const subscribeToNothing = () => () => {}
+
+function useIsHydrated() {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false
+  )
+}
+
 export function FocusOverlay() {
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => setMounted(true), [])
-
-  if (!mounted) return null
+  if (!useIsHydrated()) return null
 
   return createPortal(<FocusOverlayContent />, document.body)
 }

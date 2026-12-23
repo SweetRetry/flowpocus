@@ -4,26 +4,17 @@ import { useFocusModeActions } from "../../hooks/use-focus-mode"
 import { cn } from "../../lib/utils"
 
 interface ResizeOptions extends Omit<NodeResizerProps, "isVisible"> {
-  /** Enable resize functionality */
   enabled?: boolean
 }
 
 interface BaseNodeWrapperProps {
-  /** Node ID */
   nodeId: string
-  /** Whether the node is currently selected */
   selected: boolean
-  /** Optional label displayed above the node */
   label?: string
-  /** Width of the node (from NodeProps) */
   width?: number
-  /** Height of the node (from NodeProps) */
   height?: number
-  /** Additional class names for the container */
   containerClassName?: string
-  /** Resize options, pass false to disable resizing */
   resizeOptions?: ResizeOptions | false
-  /** The node content */
   children: ReactNode
 }
 

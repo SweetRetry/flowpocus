@@ -1,4 +1,3 @@
-/* React Flow 13 puts its styles in the xyflow layer. Rank it above Tailwind's preflight and below utilities, as the React Flow theming guide recommends. */
 @layer theme, base, xyflow, components, utilities;
 
 @import "tailwindcss";
@@ -149,11 +148,6 @@
   }
 }
 
-/*
- * React Flow theming. Set the non-default --xy-* variables: React Flow reads
- * var(--xy-x, var(--xy-x-default)), so these win over its own stylesheet
- * regardless of load order, and follow .dark through the design tokens.
- */
 .react-flow {
   --xy-node-background-color: var(--card);
   --xy-node-border: 1px solid var(--border);

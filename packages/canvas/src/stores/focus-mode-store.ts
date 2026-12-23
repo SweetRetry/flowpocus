@@ -2,7 +2,6 @@ import { create } from "zustand"
 
 export interface FocusModeInfo {
   nodeId: string
-  /** Animation start position (screen coordinates, center point) */
   startX: number
   startY: number
 }

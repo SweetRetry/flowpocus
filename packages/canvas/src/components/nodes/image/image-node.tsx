@@ -1,12 +1,8 @@
 import type { Node, NodeProps } from "@xyflow/react"
 import { memo } from "react"
+import type { ImageNodeData } from "../../../types/nodes"
 import { BaseNodeWrapper } from "../base-node-wrapper"
 import { ImageContent } from "./image-content"
-
-interface ImageNodeData extends Record<string, unknown> {
-  label?: string
-  imageUrl?: string
-}
 
 function ImageNodeComponent({ id, data, selected, width, height }: NodeProps<Node<ImageNodeData>>) {
   return (

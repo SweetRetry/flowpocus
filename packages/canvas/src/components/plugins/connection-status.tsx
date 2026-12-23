@@ -2,14 +2,12 @@ import { cn } from "../../lib/utils"
 import type { ConnectionStatus, UserPresence } from "../../types/collaboration"
 import { PresenceAvatar } from "./presence-avatar"
 
-/** Avatars shown before the rest collapse into "+n". */
 const MAX_AVATARS = 3
 
 type Person = Pick<UserPresence, "name" | "color" | "model" | "avatarUrl">
 
 interface ConnectionStatusBadgeProps {
   status: ConnectionStatus
-  /** Everyone on the canvas, the current user first. */
   people: (Person & { key: string | number })[]
   error?: string
 }
@@ -40,9 +38,6 @@ const statusConfig: Record<
   },
 }
 
-/**
- * Shows collaboration connection status
- */
 export function ConnectionStatusBadge({ status, people, error }: ConnectionStatusBadgeProps) {
   const config = statusConfig[status]
 

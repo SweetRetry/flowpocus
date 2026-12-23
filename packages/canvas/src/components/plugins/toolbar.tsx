@@ -11,9 +11,6 @@ interface ToolbarProps {
   onAddTextNode: () => void
 }
 
-/**
- * Canvas toolbar with undo/redo and node creation
- */
 export function Toolbar({
   canUndo,
   canRedo,

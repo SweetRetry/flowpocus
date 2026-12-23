@@ -9,13 +9,9 @@ export interface CreateImageNodeOptions {
   height?: number
 }
 
-/**
- * Create an image node with random picsum image
- */
 export function createImageNode(options: CreateImageNodeOptions): Node {
   const { position, label, width = 200, height = 150 } = options
 
-  // Random image from picsum if not provided
   const id = createElementId()
   const imageUrl = options.imageUrl ?? `https://picsum.photos/seed/${id}/400/300`
 
@@ -40,13 +36,9 @@ export interface CreateVideoNodeOptions {
   height?: number
 }
 
-/**
- * Create a video node
- */
 export function createVideoNode(options: CreateVideoNodeOptions): Node {
   const { position, label, width = 320, height = 180 } = options
 
-  // Default sample video
   const videoUrl = options.videoUrl ?? "https://www.w3schools.com/html/mov_bbb.mp4"
 
   return {
@@ -70,9 +62,6 @@ export interface CreateTextNodeOptions {
   height?: number
 }
 
-/**
- * Create a text node with markdown support
- */
 export function createTextNode(options: CreateTextNodeOptions): Node {
   const { position, label, content = "", width = 240, height = 160 } = options
 

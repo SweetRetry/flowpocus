@@ -1,41 +1,28 @@
-/**
- * Generate a deterministic color palette from a string (canvas ID)
- * Uses a simple hash function to ensure same ID always produces same colors
- */
 function hashString(str: string): number {
   let hash = 0
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i)
     hash = (hash << 5) - hash + char
-    hash = hash & hash // Convert to 32bit integer
+    hash = hash & hash
   }
   return Math.abs(hash)
 }
 
-/**
- * Generate HSL color from hash
- */
 function hashToHSL(hash: number, index: number): string {
   const hue = (hash + index * 137) % 360
-  const saturation = 60 + (hash % 30) // 60-90%
-  const lightness = 50 + ((hash + index * 50) % 20) // 50-70%
+  const saturation = 60 + (hash % 30)
+  const lightness = 50 + ((hash + index * 50) % 20)
   return `hsl(${hue}, ${saturation}%, ${lightness}%)`
 }
 
-/**
- * Generate SVG cover pattern from canvas ID
- * Creates a unique, deterministic abstract pattern
- */
 export function generateCanvasCover(canvasId: string): string {
   const hash = hashString(canvasId)
 
-  // Generate colors
   const color1 = hashToHSL(hash, 0)
   const color2 = hashToHSL(hash, 1)
   const color3 = hashToHSL(hash, 2)
   const color4 = hashToHSL(hash, 3)
 
-  // Pattern type based on hash
   const patternType = hash % 5
 
   switch (patternType) {
@@ -137,9 +124,6 @@ function generateGradientPattern(c1: string, c2: string, c3: string, c4: string)
   </svg>`
 }
 
-/**
- * Convert SVG string to data URL
- */
 export function svgToDataUrl(svg: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }

@@ -6,16 +6,11 @@ interface UserCursorsProps {
   users: UserPresence[]
 }
 
-/** A person's pointer tracks the mouse; an agent's glides between targets like a hand would. */
 const GLIDE: Record<UserPresence["kind"], string> = {
   user: "transform 80ms linear",
   agent: "transform 700ms cubic-bezier(0.45, 0, 0.2, 1)",
 }
 
-/**
- * Renders other collaborators' cursors in flow coordinates, so they stay on the
- * same spot of the canvas while the viewport pans and zooms.
- */
 export function UserCursors({ users }: UserCursorsProps) {
   const zoom = useViewportStore((state) => state.transform[2])
 
@@ -31,7 +26,6 @@ export function UserCursors({ users }: UserCursorsProps) {
               transition: GLIDE[kind],
             }}
           >
-            {/* Counter-scale so the cursor keeps its screen size at any zoom */}
             <div style={{ transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}>
               <svg
                 width="16"

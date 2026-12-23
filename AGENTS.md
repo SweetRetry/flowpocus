@@ -26,10 +26,10 @@ Keep transports thin. A new command is a definition in `packages/commands/src/ca
 ## Invariants
 
 - The binary Yjs state (`yjsUpdate`) is the source of truth. The `nodes`/`edges` JSON columns are a read model written by the debounced `store` hook, so they can lag the live document by up to 15s. Read live state with `readCanvasDocument` in `apps/backend/src/commands/service.ts`.
-- Browser writes run inside `ydoc.transact(..., clientId)`. The observer skips its own origin and the `UndoManager` tracks only that origin, so a write with any other origin echoes back into React Flow and escapes undo.
-- A canvas's live Y.Doc loads on one owner instance only (`apps/backend/src/placement`, `docs/adr/0001-single-owner-placement.md`). Code that opens a document must call `route` first and forward when the owner is remote, as `apps/backend/src/commands/service.ts` does. `route` claims a free canvas atomically, so never open a document on a read-only ownership check.
-- A replayed `commandId` with the same payload returns the receipt stored in the `_serverCommands` Y.Map with `replayed: true`. The same ID with a different payload is rejected. Preserve both behaviours when you touch executors.
-- `packages/database` ships TypeScript source that runtimes load directly (Bun for the backend, Node type stripping for tooling). Relative imports need explicit `.ts` extensions and only erasable syntax is allowed; its tsconfig enforces both.
+- Browser writes are update functions run by `updateSharedElements` on the live Y.Doc, inside `ydoc.transact(..., clientId)`. Never write back an array taken from React state: it can lag the document, and the missing elements would be deleted for everyone. The observer skips its own origin and the `UndoManager` tracks only that origin, so a write with any other origin echoes back into React Flow and escapes undo.
+- A canvas's live Y.Doc loads on one owner instance only (`docs/adr/0001-single-owner-placement.md`). `routeCanvas` in `apps/backend/src/collaboration` claims the canvas and is the only way to reach the Hocuspocus instance; when it answers `remote`, forward to that URL.
+- A replayed `commandId` with the same payload returns the receipt stored in the `_serverCommands` Y.Map with `replayed: true`. The same ID with a different payload is rejected.
+- `packages/database` ships TypeScript source that runtimes load directly (Bun for the backend, Node type stripping for tooling), so relative imports need explicit `.ts` extensions and only erasable syntax is allowed. Biome and its tsconfig enforce this.
 - The backend runs on Bun (`.bun-version`): Elysia serves HTTP and Bun-native WebSockets. `bun test --parallel` runs each test file in its own worker, which `useTestDatabase` relies on because `@workspace/database` holds a singleton pool.
 - Theme React Flow through the non-default `--xy-*` variables in `packages/ui/src/styles/globals.css`. React Flow keeps its own `-default` values in the `xyflow` CSS layer, ranked by the `@layer` order at the top of that file.
 
@@ -43,8 +43,6 @@ pnpm biome ci . && pnpm knip && pnpm typecheck && pnpm test && pnpm build
 
 `pnpm check` auto-fixes Biome issues. Backend tests live beside the code as `*.test.ts`.
 
-For behaviour changes, run the app with `pnpm dev` (web on 3000, backend on 3001) and drive a canvas. `pnpm dev:cli commands list` exercises the command path end to end.
+For behaviour changes, run `pnpm verify:canvas` as well. It starts the app through `pnpm dev` on free ports, drags a node in a real browser while commands write to the same canvas, and saves a screenshot, `result.json`, and the app log to `test-results/canvas`. It needs a migrated database (`pnpm db:migrate`) and Chromium (`pnpm exec playwright install chromium`). `pnpm dev:cli commands list` only reads static definitions and says nothing about the canvas.
 
-## Commits
-
-Conventional Commits in English ASCII, lowercase subject. `scripts/check-commit-msg.mjs` enforces it in the `commit-msg` hook and in CI.
+A new environment variable must also be listed in `turbo.json`, or Turborepo hides it from `pnpm dev` and `pnpm test`.

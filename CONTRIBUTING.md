@@ -100,6 +100,7 @@ pnpm build
 3. Ensure the same checks CI runs pass:
    ```bash
    pnpm biome ci . && pnpm knip && pnpm typecheck && pnpm test && pnpm build
+   pnpm exec playwright install chromium && pnpm verify:canvas
    ```
 4. Push your branch and create a Pull Request with a clear description of the change
 5. Wait for review and address any feedback

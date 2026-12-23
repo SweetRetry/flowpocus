@@ -75,6 +75,45 @@ jobs:
           LEFTHOOK: "0"
       - run: pnpm test
 
+  canvas:
+    name: Canvas in a browser
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: flowpocus
+          POSTGRES_PASSWORD: flowpocus
+          POSTGRES_DB: flowpocus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U flowpocus"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: pnpm install --frozen-lockfile
+        env:
+          LEFTHOOK: "0"
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm db:migrate
+      - run: pnpm verify:canvas
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: canvas
+          path: test-results/canvas
+
   commit-messages:
     name: Commit messages
     if: github.event_name == 'pull_request'

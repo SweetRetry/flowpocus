@@ -29,6 +29,14 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["packages/database/**"],
+      "linter": {
+        "rules": { "correctness": { "useImportExtensions": "error" } }
+      }
+    }
+  ],
   "javascript": {
     "formatter": {
       "quoteStyle": "double",

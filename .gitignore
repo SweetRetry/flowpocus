@@ -21,6 +21,7 @@ node_modules
 .env.production.local
 
 # Testing
+test-results
 coverage
 .nyc_output
 

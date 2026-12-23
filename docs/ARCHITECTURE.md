@@ -28,7 +28,8 @@ flowpocus/
 │   │       │   ├── canvas-command.ts # Executor、mutation 与幂等 receipt
 │   │       │   └── service.ts       # Hocuspocus direct connection 生命周期
 │   │       ├── collaboration/
-│   │       │   └── hocuspocus.ts    # 鉴权、owner 租约、Database extension、持久化
+│   │       │   ├── authentication.ts # 令牌校验，生产环境未接入校验器前一律拒绝
+│   │       │   └── hocuspocus.ts    # routeCanvas、owner 租约、Database extension、持久化
 │   │       ├── mcp/
 │   │       │   └── server.ts        # 由 command contract 生成 MCP tools
 │   │       ├── routes/              # Elysia API 路由
@@ -81,15 +82,16 @@ flowpocus/
 
 ```
 React Flow onNodesChange / onEdgesChange
-        │ applyNodeChanges → updateNodes / updateEdges
+        │ update = (current) => changes.applyTo(current)
         ▼
-setNodes / setEdges            (本地 state 立即更新)
-        │
-        ▼
+updateNodes(update) / updateEdges(update)
+  ├─ setNodes / setEdges       (对本地 state 执行 update)
+  ▼
 Y.Doc.transact(fn, origin: clientId)
+  ├─ 对 Y.Doc 当前内容再执行一次 update
   ├─ 去掉 selected / dragging / resizing / measured 等本地视图状态
   ├─ JSON 比较，跳过未变化的节点和边
-  └─ 删除已不存在的 id
+  └─ 删除被 update 移除的 id
         │
         ▼
 Y.Map.observe(transaction)
@@ -97,7 +99,8 @@ Y.Map.observe(transaction)
 ```
 
 **关键点**：
-- 本地变更先更新 React state，再同步写入 Y.Doc，没有额外的防抖层
+- 写入接收更新函数，不接收数组。React state 会落后于 Y.Doc，把它的数组整份写回，会替所有人删掉刚到达的节点
+- 同一个更新函数先作用于 React state，再同步作用于 Y.Doc，没有额外的防抖层
 - 共享数据与本地视图状态由 `shared-elements.ts` 划分：写入时剔除本地视图状态，读回远端变更时保留自己的那份。`measured` 若进入共享文档，别人的浏览器测量一次就会覆盖作者的写入，作者便撤销不了自己的节点
 - 选中状态另走 awareness，让其他人看到
 - 逐项 JSON 比较，未变化的条目不产生 Yjs update
@@ -174,29 +177,8 @@ Y.Doc updater，也不复制 command 实现。
 | `apps/backend/src/mcp/server.ts` | 由 command contract 生成 MCP tool，错误映射为 `isError` tool result |
 | `apps/cli` | Commander UX（含 `--agent-name`/`--agent-color`）、transport-level Zod validation、HTTP 调用与 JSON 输出 |
 
-```typescript
-export async function executeCanvasCommand(
-  canvasId: string,
-  request: CanvasCommandRequest
-): Promise<CanvasCommandReceipt> {
-  const connection = await hocuspocus.openDirectConnection(canvasId, {
-    actor: { type: "server-command", commandId: request.commandId },
-  })
-  let receipt: CanvasCommandReceipt
-
-  try {
-    await connection.transact((document) => {
-      receipt = executeCanvasCommandInDocument(document, canvasId, request)
-    })
-  } finally {
-    await connection.disconnect()
-  }
-
-  return receipt
-}
-```
-
-实际实现通过 Hocuspocus `openDirectConnection` 写入当前 Y.Doc，因此在线浏览器会收到相同的
+实现见 `apps/backend/src/commands/service.ts`。它先用 `routeCanvas` 占住画布：owner 在远端就调用 owner 的 HTTP 接口，
+在本地就通过 Hocuspocus `openDirectConnection` 写入当前 Y.Doc，因此在线浏览器会收到相同的
 协同更新，Database extension 也沿同一生命周期持久化。`commandId` 记录在 Y.Doc：相同请求可
 安全重放，不同 payload 复用同一 ID 会被拒绝。
 

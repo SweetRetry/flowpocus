@@ -15,10 +15,21 @@
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": [
+        "CLUSTER_MODE",
+        "DATABASE_URL",
+        "INSTANCE_ID",
+        "INSTANCE_URL",
+        "LOG_LEVEL",
+        "PORT",
+        "REDIS_URL",
+        "WEB_PORT"
+      ]
     },
     "test": {
       "dependsOn": ["^build"],
+      "env": ["DATABASE_URL"],
       "outputs": []
     }
   }

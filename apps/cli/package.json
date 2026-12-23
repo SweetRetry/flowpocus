@@ -9,7 +9,6 @@
     "flowpocus": "dist/index.js"
   },
   "scripts": {
-    "dev": "tsx src/index.ts",
     "build": "tsdown",
     "typecheck": "tsrs --noEmit"
   },

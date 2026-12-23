@@ -55,7 +55,3 @@ React Flow 13 本身已用 React Compiler 编译并按领域拆分 store，无�
 - 库样式位于 `@layer xyflow`，未分层的规则总是胜过它。与 Tailwind 等分层 CSS 共存时，在主样式表最前声明 `@layer theme, base, xyflow, components, utilities;`，并确保该样式表先于 React Flow 样式加载，因为 layer 顺序由首次出现决定。
 - 明暗模式自动跟随祖先元素上的 `dark`／`light` class 或 `data-theme`，没有时跟随系统。只有页面没有主题标记又要固定模式时才传 `forceColorMode`。自定义 CSS 可用 `light-dark()`，它跟随 flow 容器的 `color-scheme`。
 - 主题定制改不带 `-default` 后缀的 `--xy-*` 变量，内部类名只做局部微调；本仓库的约定见 `AGENTS.md`。
-
-## 输出
-
-先给根因与最小修复，再给依据与验证结果。只有用户需要追溯时才区分官方 API 事实、官方示例与工程归纳；示例写法是一种参考实现。

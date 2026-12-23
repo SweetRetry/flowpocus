@@ -82,6 +82,10 @@ pnpm --filter @workspace/backend start   # bun dist/index.js
 pnpm --filter web start                  # srvx on Node, listens on PORT (default 3000)
 ```
 
+The production build accepts no canvas connections yet: only development mock tokens exist, and it
+rejects them. Add a token verifier in `apps/backend/src/collaboration/authentication.ts` first. The HTTP
+API and `/mcp` have no authentication at all, so keep them off the public internet.
+
 ### Running Multiple Instances
 
 Every instance can accept any canvas. By default (`CLUSTER_MODE=owner`) a canvas loads on exactly one
@@ -102,6 +106,7 @@ trade-off and when to switch.
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `PORT` | backend, web `start` | `3001` for the backend, `3000` for the web app |
+| `WEB_PORT` | web `dev` | `3000` |
 | `DATABASE_URL` | backend, `db:*` scripts, tests | `postgres://flowpocus:flowpocus@localhost:5432/flowpocus` |
 | `CLUSTER_MODE` | backend, `owner` or `redis` (see `docs/adr/0001-single-owner-placement.md`) | `owner` |
 | `REDIS_URL` | backend, required when `CLUSTER_MODE=redis` | unset |
@@ -166,6 +171,7 @@ flowpocus/
 | `pnpm dev` | Start development servers |
 | `pnpm build` | Build all packages |
 | `pnpm test` | Run tests |
+| `pnpm verify:canvas` | Drive a canvas in a real browser while commands write to it |
 | `pnpm typecheck` | Type-check every package with [tsrs](https://github.com/oxc-project/tsrs) |
 | `pnpm lint` | Run Biome checks |
 | `pnpm check` | Run Biome with auto-fix |

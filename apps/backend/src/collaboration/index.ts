@@ -1,6 +1,1 @@
-export {
-  getHocuspocus,
-  getPlacement,
-  initializeHocuspocus,
-  shutdownHocuspocus,
-} from "./hocuspocus"
+export { initializeHocuspocus, routeCanvas, shutdownHocuspocus } from "./hocuspocus"

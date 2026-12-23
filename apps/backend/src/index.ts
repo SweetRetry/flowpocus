@@ -4,19 +4,13 @@ import type { WebSocketLike } from "@hocuspocus/server"
 import { db } from "@workspace/database"
 import { Elysia } from "elysia"
 import { z } from "zod"
-import {
-  getHocuspocus,
-  getPlacement,
-  initializeHocuspocus,
-  shutdownHocuspocus,
-} from "./collaboration"
+import { initializeHocuspocus, routeCanvas, shutdownHocuspocus } from "./collaboration"
 import { createLogger } from "./lib/logger"
 import { canvasRoutes, commandRoutes, healthRoutes, mcpRoutes } from "./routes"
 
 const logger = createLogger("server")
 
-// Initialize Hocuspocus collaboration server
-const hocuspocus = initializeHocuspocus()
+initializeHocuspocus()
 
 /** Where a client socket's frames go once the canvas owner is known. */
 interface Peer {
@@ -41,17 +35,12 @@ async function openPeer(
   canvasId: string,
   token: string | undefined
 ): Promise<Peer> {
-  const location = await getPlacement()?.route(canvasId)
-  if (location?.kind === "remote") {
-    return relayToOwner(
-      socket,
-      `${location.url}/collaboration/${encodeURIComponent(canvasId)}`,
-      token
-    )
+  const route = await routeCanvas(canvasId)
+  if (route.kind === "remote") {
+    return relayToOwner(socket, `${route.url}/collaboration/${encodeURIComponent(canvasId)}`, token)
   }
 
-  const hocuspocusServer = getHocuspocus()
-  if (!hocuspocusServer) {
+  if (route.kind === "unavailable") {
     socket.close(1011, "Collaboration server not initialized")
     throw new Error("Collaboration server not initialized")
   }
@@ -59,7 +48,7 @@ async function openPeer(
   logger.debug({ canvasId }, "WebSocket connection opened")
 
   // Hocuspocus 4 accepts Bun's ServerWebSocket and leaves message/close forwarding to the integration
-  const connection = hocuspocusServer.handleConnection(socket, request, {
+  const connection = route.hocuspocus.handleConnection(socket, request, {
     documentName: canvasId,
     token,
   })
@@ -109,7 +98,8 @@ function relayToOwner(
   })
 }
 
-const app = new Elysia()
+// Elysia shares the port by default, which would split traffic with a stray second instance
+const app = new Elysia({ serve: { reusePort: false } })
   .use(cors())
   .use(
     openapi({
@@ -166,13 +156,6 @@ app.listen(PORT, (server) => {
   logger.info(`API docs available at http://localhost:${server.port}/docs`)
   logger.info(`MCP endpoint at http://localhost:${server.port}/mcp`)
   logger.info(`WebSocket collaboration at ws://localhost:${server.port}/collaboration/{canvasId}`)
-
-  // Trigger Hocuspocus onListen hook
-  hocuspocus.hooks("onListen", {
-    instance: hocuspocus,
-    configuration: hocuspocus.configuration,
-    port: server.port ?? PORT,
-  })
 })
 
 // Graceful shutdown

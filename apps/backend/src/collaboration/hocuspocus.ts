@@ -7,26 +7,12 @@ import { and, eq, sql } from "drizzle-orm"
 import * as Y from "yjs"
 import { createLogger } from "../lib/logger"
 import { type CanvasPlacement, createCluster } from "../placement"
+import { type AuthenticatedUser, authenticate } from "./authentication"
 
 const logger = createLogger("hocuspocus")
 
-/**
- * Error codes for collaboration authentication
- * Production-ready error taxonomy for client handling
- */
-const ErrorCodes = {
-  AUTH_REQUIRED: "COLLAB_001",
-  INVALID_TOKEN: "COLLAB_002",
-  CANVAS_NOT_FOUND: "COLLAB_003",
-  ACCESS_DENIED: "COLLAB_004",
-} as const
-
 interface AuthContext {
-  user: {
-    id: string
-    email?: string
-    name?: string
-  }
+  user: AuthenticatedUser
 }
 
 const instanceId = process.env.INSTANCE_ID ?? crypto.randomUUID()
@@ -54,6 +40,21 @@ function ownershipExtension(placement: CanvasPlacement): Extension {
         return
       await placement.release(documentName)
     },
+  }
+}
+
+/** One statement, so clients opening a new canvas together cannot collide on the insert. */
+async function createCanvasIfMissing(canvasId: string) {
+  try {
+    const created = await db
+      .insert(canvases)
+      .values({ id: canvasId })
+      .onConflictDoNothing()
+      .returning({ id: canvases.id })
+    if (created.length > 0) logger.info({ canvasId }, "Auto-created canvas")
+  } catch (error) {
+    logger.error({ error, canvasId }, "Failed to create canvas")
+    throw error
   }
 }
 
@@ -165,118 +166,11 @@ function createHocuspocusInstance(
     debounce: 3000, // Wait 3s of inactivity before persisting
     maxDebounce: 15000, // Force persist after 15s max
 
-    /**
-     * Authentication handler
-     *
-     * Production architecture with development mock support.
-     *
-     * Token formats:
-     * - "mock.<base64-payload>.<signature>" - Development mock tokens
-     * - "Bearer <jwt>" or "<jwt>" - Production JWT tokens
-     *
-     * To integrate with a real auth provider (Supabase, Auth0, Clerk):
-     * 1. Add JWT signature verification using provider's public key/JWKS
-     * 2. Implement proper authorization checks against canvas.ownerId
-     * 3. Add role-based access control if needed
-     */
-    onAuthenticate: async ({ token, documentName }) => {
-      logger.debug({ canvasId: documentName, hasToken: Boolean(token) }, "Authentication attempt")
-
-      if (!token) {
-        throw new Error(`${ErrorCodes.AUTH_REQUIRED}: Authentication required`)
-      }
-
-      try {
-        let userId: string
-        let userName: string | undefined
-        let userEmail: string | undefined
-
-        // Parse token based on format
-        if (token.startsWith("mock.")) {
-          // Development mock token format: "mock.<base64url-payload>.<signature>"
-          // Only allowed in development mode
-          if (process.env.NODE_ENV === "production") {
-            throw new Error(`${ErrorCodes.INVALID_TOKEN}: Mock tokens not allowed in production`)
-          }
-
-          const parts = token.split(".")
-          if (parts.length !== 3 || !parts[1]) {
-            throw new Error(`${ErrorCodes.INVALID_TOKEN}: Invalid mock token format`)
-          }
-
-          const payload = JSON.parse(Buffer.from(parts[1], "base64").toString())
-          userId = payload.sub
-          userName = payload.name
-          userEmail = payload.email
-
-          if (!userId) {
-            throw new Error(`${ErrorCodes.INVALID_TOKEN}: Missing user ID in mock token`)
-          }
-
-          logger.debug({ userId, userName }, "Mock token authenticated")
-        } else {
-          // Production JWT token format
-          // Extract from Bearer prefix if present
-          const jwtToken = token.replace(/^Bearer\s+/i, "")
-          const parts = jwtToken.split(".")
-
-          if (parts.length !== 3 || !parts[1]) {
-            throw new Error(`${ErrorCodes.INVALID_TOKEN}: Invalid JWT format`)
-          }
-
-          // TODO: Implement JWT signature verification
-          // Example with jose library:
-          // const { payload } = await jwtVerify(jwtToken, publicKey, { issuer: 'your-issuer' })
-
-          const payload = JSON.parse(Buffer.from(parts[1], "base64").toString())
-          userId = payload.sub
-          userName = payload.name
-          userEmail = payload.email
-
-          if (!userId) {
-            throw new Error(`${ErrorCodes.INVALID_TOKEN}: Missing user ID in token`)
-          }
-        }
-
-        // Verify canvas exists (or create if not)
-        const canvas = await db.query.canvases.findFirst({
-          where: eq(canvases.id, documentName),
-          columns: { id: true, isPublic: true },
-        })
-
-        if (!canvas) {
-          // Auto-create canvas for open source demo
-          await db.insert(canvases).values({
-            id: documentName,
-            name: "Untitled",
-            nodes: [],
-            edges: [],
-            yjsUpdate: null,
-            version: 0,
-            isPublic: true,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          })
-          logger.info({ canvasId: documentName }, "Auto-created canvas")
-        }
-
-        const ctx: AuthContext = {
-          user: {
-            id: userId,
-            name: userName,
-            email: userEmail,
-          },
-        }
-
-        logger.info({ userId: ctx.user.id, canvasId: documentName }, "Authentication successful")
-        return ctx
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        if (!message.startsWith("COLLAB_")) {
-          logger.error({ documentName, error: message }, "Authentication failed")
-        }
-        throw error
-      }
+    onAuthenticate: async ({ token, documentName }): Promise<AuthContext> => {
+      const user = authenticate(token)
+      await createCanvasIfMissing(documentName)
+      logger.info({ userId: user.id, canvasId: documentName }, "Authentication successful")
+      return { user }
     },
 
     /**
@@ -319,14 +213,8 @@ function createHocuspocusInstance(
   })
 }
 
-/**
- * Initialize and return Hocuspocus server instance
- */
-export function initializeHocuspocus(): Hocuspocus {
-  if (hocuspocus) {
-    logger.warn("Hocuspocus already initialized, returning existing instance")
-    return hocuspocus
-  }
+export function initializeHocuspocus(): void {
+  if (hocuspocus) return
 
   const mode = process.env.CLUSTER_MODE ?? "owner"
   const cluster = createCluster({
@@ -340,18 +228,21 @@ export function initializeHocuspocus(): Hocuspocus {
   placement = cluster.placement
   hocuspocus = createHocuspocusInstance(placement, cluster.extensions)
   logger.info({ mode, instanceId, instanceUrl }, "Hocuspocus server initialized")
-  return hocuspocus
 }
 
 /**
- * Get current Hocuspocus instance
+ * The only way to reach the Hocuspocus instance: asking for it claims the canvas first,
+ * so no caller can load a second copy of a document another instance owns.
  */
-export function getHocuspocus(): Hocuspocus | null {
-  return hocuspocus
-}
+export type CanvasRoute =
+  | { kind: "local"; hocuspocus: Hocuspocus }
+  | { kind: "remote"; url: string }
+  | { kind: "unavailable" }
 
-export function getPlacement(): CanvasPlacement | null {
-  return placement
+export async function routeCanvas(canvasId: string): Promise<CanvasRoute> {
+  const location = await placement?.route(canvasId)
+  if (location?.kind === "remote") return location
+  return hocuspocus ? { kind: "local", hocuspocus } : { kind: "unavailable" }
 }
 
 /**

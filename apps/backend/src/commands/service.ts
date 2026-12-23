@@ -1,4 +1,4 @@
-import type { DirectConnection, Document } from "@hocuspocus/server"
+import type { DirectConnection, Document, Hocuspocus } from "@hocuspocus/server"
 import {
   type CanvasCommandReceipt,
   type CanvasCommandRequest,
@@ -7,7 +7,7 @@ import {
 import { type CanvasEdge, type CanvasNode, canvases, db } from "@workspace/database"
 import { eq } from "drizzle-orm"
 import type * as Y from "yjs"
-import { getHocuspocus, getPlacement } from "../collaboration"
+import { routeCanvas } from "../collaboration"
 import {
   CanvasCommandError,
   executeCanvasCommandInDocument,
@@ -22,10 +22,16 @@ interface CanvasDocument {
   edges: CanvasEdge[]
 }
 
-/** Where the canvas owner runs, or null when this instance should serve it. */
-async function remoteOwner(canvasId: string): Promise<string | null> {
-  const location = await getPlacement()?.route(canvasId)
-  return location?.kind === "remote" ? location.url : null
+async function routeOrFail(canvasId: string) {
+  const route = await routeCanvas(canvasId)
+  if (route.kind === "unavailable") {
+    throw new CanvasCommandError(
+      "COLLABORATION_UNAVAILABLE",
+      503,
+      "Collaboration server is not initialized"
+    )
+  }
+  return route
 }
 
 /**
@@ -59,19 +65,11 @@ async function callOwner(url: string, init?: RequestInit): Promise<unknown> {
 }
 
 async function withCanvas<T>(
+  hocuspocus: Hocuspocus,
   canvasId: string,
   actor: Record<string, unknown>,
   fn: (connection: DirectConnection, document: Document) => Promise<T>
 ): Promise<T> {
-  const hocuspocus = getHocuspocus()
-  if (!hocuspocus) {
-    throw new CanvasCommandError(
-      "COLLABORATION_UNAVAILABLE",
-      503,
-      "Collaboration server is not initialized"
-    )
-  }
-
   const canvas = await db.query.canvases.findFirst({
     where: eq(canvases.id, canvasId),
     columns: { id: true },
@@ -107,9 +105,9 @@ export async function executeCanvasCommand(
   canvasId: string,
   request: CanvasCommandRequest
 ): Promise<CanvasCommandReceipt> {
-  const owner = await remoteOwner(canvasId)
-  if (owner) {
-    const receipt = await callOwner(`${owner}/api/commands/${encodeURIComponent(canvasId)}`, {
+  const route = await routeOrFail(canvasId)
+  if (route.kind === "remote") {
+    const receipt = await callOwner(`${route.url}/api/commands/${encodeURIComponent(canvasId)}`, {
       method: "POST",
       body: JSON.stringify(request),
     })
@@ -117,6 +115,7 @@ export async function executeCanvasCommand(
   }
 
   return withCanvas(
+    route.hocuspocus,
     canvasId,
     { type: "server-command", commandId: request.commandId },
     async (connection, document) => {
@@ -142,15 +141,15 @@ export async function executeCanvasCommand(
  * Read the live Y.Doc state, which can be ahead of the debounced JSON read model.
  */
 export async function readCanvasDocument(canvasId: string): Promise<CanvasDocument> {
-  const owner = await remoteOwner(canvasId)
-  if (owner) {
+  const route = await routeOrFail(canvasId)
+  if (route.kind === "remote") {
     // Same backend version on both ends; the owner shaped this from its own Y.Doc
     return (await callOwner(
-      `${owner}/api/canvases/${encodeURIComponent(canvasId)}/document`
+      `${route.url}/api/canvases/${encodeURIComponent(canvasId)}/document`
     )) as CanvasDocument
   }
 
-  return withCanvas(canvasId, { type: "server-read" }, (connection) =>
+  return withCanvas(route.hocuspocus, canvasId, { type: "server-read" }, (connection) =>
     transactIn(connection, (document) => ({
       nodes: Array.from(document.getMap<CanvasNode>("nodes").values()),
       edges: Array.from(document.getMap<CanvasEdge>("edges").values()),

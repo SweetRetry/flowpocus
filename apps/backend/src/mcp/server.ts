@@ -1,9 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { canvasAgentSchema, canvasCommandDefinitions } from "@workspace/commands"
-import { db } from "@workspace/database"
 import { z } from "zod"
 import { CanvasCommandError, executeCanvasCommand, readCanvasDocument } from "../commands"
+import { db } from "../database"
 
 function json(value: unknown): CallToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] }

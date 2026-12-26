@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm"
 import { createTestDatabase } from "../lib/test-database"
 
 const { db, drop } = await createTestDatabase()
-const { canvases } = await import("@workspace/database")
+const { canvases } = await import("../database")
 const { initializeHocuspocus, shutdownHocuspocus } = await import(".")
 const { executeCanvasCommand, readCanvasDocument } = await import("../commands")
 

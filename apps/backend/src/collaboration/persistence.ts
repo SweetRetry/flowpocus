@@ -1,7 +1,7 @@
 import type { Document, Extension } from "@hocuspocus/server"
-import { type CanvasEdge, type CanvasNode, canvases, db } from "@workspace/database"
 import { and, eq, sql } from "drizzle-orm"
 import * as Y from "yjs"
+import { type CanvasEdge, type CanvasNode, canvases, db } from "../database"
 import { createLogger } from "../lib/logger"
 import type { CanvasPlacement } from "../placement"
 

@@ -1,9 +1,9 @@
 import { createCanvasId } from "@workspace/commands"
-import { type Canvas, canvases, db } from "@workspace/database"
 import { desc, eq } from "drizzle-orm"
 import { Elysia } from "elysia"
 import { z } from "zod"
 import { CanvasCommandError, readCanvasDocument } from "../commands"
+import { type Canvas, canvases, db } from "../database"
 import { createLogger } from "../lib/logger"
 
 const logger = createLogger("canvases")

@@ -1,5 +1,5 @@
-import { canvasLeases, type DatabaseClient } from "@workspace/database"
 import { and, eq, exists, gt, inArray, lt, or, sql } from "drizzle-orm"
+import { canvasLeases, type DatabaseClient } from "../database"
 import { createLogger } from "../lib/logger"
 import type { CanvasLocation, CanvasPlacement } from "./types"
 

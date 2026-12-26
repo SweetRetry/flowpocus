@@ -1,4 +1,4 @@
-import type { DatabaseClient } from "@workspace/database"
+import type { DatabaseClient } from "../database"
 import { createLeasePlacement } from "./lease"
 import { createRedisCluster } from "./redis"
 import { type Cluster, type ClusterMode, clusterModes } from "./types"

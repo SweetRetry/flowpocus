@@ -1,10 +1,10 @@
 import { cors } from "@elysiajs/cors"
 import { openapi } from "@elysiajs/openapi"
 import type { WebSocketLike } from "@hocuspocus/server"
-import { db } from "@workspace/database"
 import { Elysia } from "elysia"
 import { z } from "zod"
 import { initializeHocuspocus, routeCanvas, shutdownHocuspocus } from "./collaboration"
+import { db } from "./database"
 import { createLogger } from "./lib/logger"
 import { canvasRoutes, commandRoutes, healthRoutes, mcpRoutes } from "./routes"
 

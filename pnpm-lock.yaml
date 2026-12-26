@@ -236,9 +236,6 @@ importers:
       '@workspace/commands':
         specifier: workspace:*
         version: link:../../packages/commands
-      '@workspace/database':
-        specifier: workspace:*
-        version: link:../../packages/database
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)
@@ -251,6 +248,9 @@ importers:
       lib0:
         specifier: ^0.2.121
         version: 0.2.121
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
       y-protocols:
         specifier: ^1.0.7
         version: 1.0.7(yjs@13.6.33)
@@ -267,6 +267,12 @@ importers:
       '@types/bun':
         specifier: ^1.5.0
         version: 1.5.0
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      drizzle-kit:
+        specifier: ^0.31.11
+        version: 0.31.11
       tsrs:
         specifier: ^7.1.0
         version: 7.1.0
@@ -433,28 +439,6 @@ importers:
       '@workspace/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
-      tsrs:
-        specifier: ^7.1.0
-        version: 7.1.0
-
-  packages/database:
-    dependencies:
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)
-      pg:
-        specifier: ^8.23.1
-        version: 8.23.1
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.12
-        version: 26.6.12
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
-      drizzle-kit:
-        specifier: ^0.31.11
-        version: 0.31.11
       tsrs:
         specifier: ^7.1.0
         version: 7.1.0

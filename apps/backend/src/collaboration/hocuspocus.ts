@@ -1,7 +1,7 @@
 import crypto from "node:crypto"
 import type { Extension } from "@hocuspocus/server"
 import { Hocuspocus } from "@hocuspocus/server"
-import { canvases, db } from "@workspace/database"
+import { canvases, db } from "../database"
 import { createLogger } from "../lib/logger"
 import { type CanvasPlacement, createCluster } from "../placement"
 import { type AuthenticatedUser, authenticate } from "./authentication"

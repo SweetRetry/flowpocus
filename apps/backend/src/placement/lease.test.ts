@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { after, beforeEach, describe, it } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
-import { canvases, canvasLeases } from "@workspace/database"
 import { and, eq, sql } from "drizzle-orm"
+import { canvases, canvasLeases } from "../database"
 import { createTestDatabase } from "../lib/test-database"
 
 process.env.LOG_LEVEL = "error"

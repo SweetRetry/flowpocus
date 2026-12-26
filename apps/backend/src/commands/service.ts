@@ -4,11 +4,11 @@ import {
   type CanvasCommandRequest,
   canvasCommandReceiptSchema,
 } from "@workspace/commands"
-import { type CanvasEdge, type CanvasNode, canvases, db } from "@workspace/database"
 import { eq } from "drizzle-orm"
 import type * as Y from "yjs"
 import { z } from "zod"
 import { routeCanvas } from "../collaboration"
+import { type CanvasEdge, type CanvasNode, canvases, db } from "../database"
 import {
   CanvasCommandError,
   executeCanvasCommandInDocument,

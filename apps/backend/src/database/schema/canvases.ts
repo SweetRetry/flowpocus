@@ -45,4 +45,3 @@ export interface CanvasEdge {
 }
 
 export type Canvas = typeof canvases.$inferSelect
-export type NewCanvas = typeof canvases.$inferInsert

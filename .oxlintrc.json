@@ -193,19 +193,6 @@
   },
   "overrides": [
     {
-      "files": ["packages/database/**"],
-      "rules": {
-        "import/extensions": [
-          "error",
-          "ignorePackages",
-          {
-            "ts": "always",
-            "js": "never"
-          }
-        ]
-      }
-    },
-    {
       "files": ["apps/backend/src/lib/logger.ts", "scripts/**"],
       "rules": {
         "no-console": "off"

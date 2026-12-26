@@ -40,9 +40,9 @@
     "verify": "pnpm lint && pnpm format:check && pnpm knip && pnpm typecheck && pnpm test && pnpm build",
     "verify:canvas": "node scripts/verify-canvas.mjs",
     "bench:canvas": "node scripts/bench-canvas.mjs",
-    "db:generate": "pnpm --filter @workspace/database db:generate",
-    "db:migrate": "pnpm --filter @workspace/database db:migrate",
-    "db:studio": "pnpm --filter @workspace/database db:studio",
+    "db:generate": "pnpm --filter @workspace/backend db:generate",
+    "db:migrate": "pnpm --filter @workspace/backend db:migrate",
+    "db:studio": "pnpm --filter @workspace/backend db:studio",
     "prepare": "lefthook install"
   },
   "devDependencies": {

@@ -6,9 +6,9 @@ import {
   createElementId,
   getCanvasCommandDefinition,
 } from "@workspace/commands"
-import type { CanvasNode } from "@workspace/database"
 import type * as Y from "yjs"
 import { z } from "zod"
+import type { CanvasNode } from "../database"
 
 interface CommandLogEntry {
   requestHash: string

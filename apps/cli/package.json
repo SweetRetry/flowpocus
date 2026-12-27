@@ -20,7 +20,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@workspace/typescript-config": "workspace:*",
-    "tsdown": "^0.23.11",
+    "tsdown": "^0.23.12",
     "tsx": "^4.23.16",
     "tsrs": "^7.1.0"
   },

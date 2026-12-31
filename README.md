@@ -41,8 +41,8 @@ With `pnpm dev` running:
 claude mcp add --transport http flowpocus http://localhost:3001/mcp
 ```
 
-Then open a canvas and ask Claude to add a node to it. The CLI reaches the same commands, and
-`pnpm dev:cli --help` lists them. The HTTP API is documented at http://localhost:3001/docs.
+Then open a canvas and ask Claude to add a node to it. The CLI runs the same commands, and
+`pnpm dev:cli commands list` shows them. The HTTP API is documented at http://localhost:3001/docs.
 
 ## Before you deploy
 

@@ -2,14 +2,10 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useMemo } from "react"
 import { CanvasEditor } from "@/components/canvas/canvas-editor"
 import { getMockSession } from "@/lib/auth"
-
-interface CanvasSearch {
-  user?: string
-}
+import { parseCanvasSearch } from "@/lib/canvas-search"
 
 export const Route = createFileRoute("/canvas/$canvasId")({
-  validateSearch: ({ user }: Record<string, unknown>): CanvasSearch =>
-    typeof user === "string" && user ? { user } : {},
+  validateSearch: parseCanvasSearch,
   beforeLoad: ({ params, search }) => {
     if (!search.user) {
       throw redirect({

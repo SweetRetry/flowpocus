@@ -1,11 +1,23 @@
 # Flowpocus
 
-Real-time collaborative canvas that humans and AI agents edit together. People work in the browser; agents
-connect through an MCP server, a CLI, or HTTP, and every change goes through the same typed, server-owned
-canvas commands. Built on React Flow, Yjs, and Hocuspocus.
+A real-time canvas that people and AI agents edit together. People work in the browser. Agents connect
+through MCP, a CLI, or HTTP, and everyone on the canvas sees an agent's cursor move as it adds nodes.
 
 [![CI](https://github.com/SweetRetry/flowpocus/actions/workflows/ci.yml/badge.svg)](https://github.com/SweetRetry/flowpocus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/canvas-dark.png">
+  <img alt="A trip plan on the canvas. Bob's cursor is on one node while Claude's cursor is creating another." src="./docs/images/canvas-light.png">
+</picture>
+
+- Text, image, and video nodes, joined by edges.
+- Live cursors and selections. Undo only takes back your own changes.
+- Agents can read a canvas and create nodes. They cannot edit or delete anything yet.
+- Retrying an agent command with the same command ID is safe. It returns the first receipt.
+
+Built on React Flow, Yjs, and Hocuspocus. The web app runs on TanStack Start, the backend on Elysia and
+Bun, and canvases are stored in PostgreSQL.
 
 ## Run
 
@@ -18,12 +30,19 @@ pnpm db:migrate
 pnpm dev               # http://localhost:3000/canvas
 ```
 
+To see two people on one canvas, open http://localhost:3000/canvas/showcase?user=alice in one window and
+http://localhost:3000/canvas/showcase?user=bob in another.
+
 ## Connect an agent
+
+With `pnpm dev` running:
 
 ```bash
 claude mcp add --transport http flowpocus http://localhost:3001/mcp
-pnpm dev:cli --help
 ```
+
+Then open a canvas and ask Claude to add a node to it. The CLI reaches the same commands, and
+`pnpm dev:cli --help` lists them. The HTTP API is documented at http://localhost:3001/docs.
 
 ## Before you deploy
 
@@ -31,4 +50,4 @@ The production build accepts no canvas connections yet: only development mock to
 rejects them. Add a token verifier in `apps/backend/src/collaboration/authentication.ts` first. The HTTP
 API and `/mcp` have no authentication at all, so keep them off the public internet.
 
-[ADR 0001](./docs/adr/0001-single-owner-placement.md) covers running several backend instances.
+[ADR 0001](./docs/adr/0001-single-owner-placement.md) (in Chinese) covers running several backend instances.

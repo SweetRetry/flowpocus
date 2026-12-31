@@ -1,7 +1,7 @@
 import { canvasCommandRequestSchema, listCanvasCommandDefinitions } from "@workspace/commands"
 import { Elysia } from "elysia"
 import { CanvasCommandError, executeCanvasCommand, parseInput } from "../commands"
-import { commandErrors } from "./errors"
+import { signedIn } from "./signed-in"
 
 async function readJson(request: Request): Promise<unknown> {
   try {
@@ -12,12 +12,13 @@ async function readJson(request: Request): Promise<unknown> {
 }
 
 export const commandRoutes = new Elysia({ prefix: "/api/commands" })
-  .use(commandErrors)
+  .use(signedIn)
   .get("", () => ({ data: listCanvasCommandDefinitions() }))
   .post(
     "/:canvasId",
-    async ({ params, request }) =>
+    async ({ caller, params, request }) =>
       executeCanvasCommand(
+        caller,
         params.canvasId,
         parseInput(
           canvasCommandRequestSchema,

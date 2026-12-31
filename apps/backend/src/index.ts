@@ -3,10 +3,18 @@ import { openapi } from "@elysiajs/openapi"
 import type { WebSocketLike } from "@hocuspocus/server"
 import { Elysia } from "elysia"
 import { z } from "zod"
+import { credentialsOf, WEB_URL } from "./auth"
 import { initializeHocuspocus, routeCanvas, shutdownHocuspocus } from "./collaboration"
 import { db } from "./database"
 import { createLogger } from "./lib/logger"
-import { canvasRoutes, closeMcp, commandRoutes, healthRoutes, mcpRoutes } from "./routes"
+import {
+  approvalRoutes,
+  authRoutes,
+  canvasRoutes,
+  commandRoutes,
+  healthRoutes,
+  mcpRoutes,
+} from "./routes"
 
 const logger = createLogger("server")
 
@@ -43,15 +51,14 @@ function forward(socket: WebSocketLike, use: (peer: Peer) => void) {
   peers.get(socket)?.then(use, dropFrameOfFailedPeer)
 }
 
-async function openPeer(
-  socket: WebSocketLike,
-  request: Request,
-  canvasId: string,
-  token: string | undefined
-): Promise<Peer> {
+async function openPeer(socket: WebSocketLike, request: Request, canvasId: string): Promise<Peer> {
   const route = await routeCanvas(canvasId)
   if (route.kind === "remote") {
-    return relayToOwner(socket, `${route.url}/collaboration/${encodeURIComponent(canvasId)}`, token)
+    return relayToOwner(
+      socket,
+      `${route.url}/collaboration/${encodeURIComponent(canvasId)}`,
+      request.headers
+    )
   }
 
   if (route.kind === "unavailable") {
@@ -63,7 +70,6 @@ async function openPeer(
 
   const connection = route.hocuspocus.handleConnection(socket, request, {
     documentName: canvasId,
-    token,
   })
   return {
     send: (data) => connection.handleMessage(data),
@@ -71,16 +77,11 @@ async function openPeer(
   }
 }
 
-function relayToOwner(
-  socket: WebSocketLike,
-  ownerUrl: string,
-  token: string | undefined
-): Promise<Peer> {
+function relayToOwner(socket: WebSocketLike, ownerUrl: string, headers: Headers): Promise<Peer> {
   const target = new URL(ownerUrl.replace(/^http/, "ws"))
-  if (token) target.searchParams.set("token", token)
 
   logger.debug({ target: target.pathname }, "Relaying WebSocket to canvas owner")
-  const upstream = new WebSocket(target)
+  const upstream = new WebSocket(target, { headers: credentialsOf(headers) })
   upstream.binaryType = "arraybuffer"
 
   return new Promise((resolve, reject) => {
@@ -107,7 +108,7 @@ function relayToOwner(
 }
 
 const app = new Elysia({ serve: { reusePort: false }, websocket: { perMessageDeflate: true } })
-  .use(cors())
+  .use(cors({ origin: WEB_URL, credentials: true }))
   .use(
     openapi({
       path: "/docs",
@@ -126,6 +127,8 @@ const app = new Elysia({ serve: { reusePort: false }, websocket: { perMessageDef
     logger.info({ method: request.method, path: new URL(request.url).pathname, status: set.status })
   })
   .use(healthRoutes)
+  .use(authRoutes)
+  .use(approvalRoutes)
   .use(canvasRoutes)
   .use(commandRoutes)
   .use(mcpRoutes)
@@ -133,11 +136,7 @@ const app = new Elysia({ serve: { reusePort: false }, websocket: { perMessageDef
     detail: { summary: "WebSocket endpoint for real-time collaboration" },
     open(ws) {
       const { params, request } = ws.data
-      const token =
-        new URL(request.url).searchParams.get("token") ??
-        request.headers.get("Authorization") ??
-        undefined
-      const peer = openPeer(compressing(ws.raw), request, params.canvasId, token)
+      const peer = openPeer(compressing(ws.raw), request, params.canvasId)
       peer.catch((error: unknown) => {
         logger.warn({ canvasId: params.canvasId, error: String(error) }, "Could not open canvas")
         ws.raw.close(SERVER_ERROR_CLOSE_CODE, "Could not open canvas")
@@ -169,7 +168,6 @@ app.listen(PORT, (server) => {
 async function shutdown() {
   logger.info("Shutting down...")
 
-  await closeMcp()
   await shutdownHocuspocus()
   await db.$client.end()
 

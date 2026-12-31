@@ -10,7 +10,8 @@ import {
 import type * as Y from "yjs"
 import type { z } from "zod"
 import type { CanvasEdge, CanvasNode } from "../database"
-import { CanvasCommandError, parseInput, requireConfirmation } from "./errors"
+import type { AllowLoss } from "./approvals"
+import { CanvasCommandError, parseInput } from "./errors"
 
 interface ChangedIds {
   nodeId?: string
@@ -293,7 +294,8 @@ const commandsByName = new Map(Object.entries(commands))
 export function prepareCanvasCommand(
   document: Y.Doc,
   canvasId: string,
-  request: CanvasCommandRequest
+  request: CanvasCommandRequest,
+  allowLoss: AllowLoss
 ): PreparedCommand {
   const { commandId, name } = request
   const prepare = commandsByName.get(name)
@@ -341,11 +343,10 @@ export function prepareCanvasCommand(
 
   const { focus, loss, changed, apply } = plan(canvas)
   if (loss) {
-    requireConfirmation(
-      request.confirmation,
-      `Delete ${loss.what} from canvas ${canvasId}? This cannot be undone.`,
-      { canvasId, name, affected: loss.affected }
-    )
+    allowLoss({
+      question: `Delete ${loss.what} from canvas ${canvasId}?`,
+      affected: { name, ...loss },
+    })
   }
 
   return {
@@ -365,8 +366,9 @@ export function prepareCanvasCommand(
 export function executeCanvasCommandInDocument(
   document: Y.Doc,
   canvasId: string,
-  request: CanvasCommandRequest
+  request: CanvasCommandRequest,
+  allowLoss: AllowLoss
 ): CanvasCommandReceipt {
-  const prepared = prepareCanvasCommand(document, canvasId, request)
+  const prepared = prepareCanvasCommand(document, canvasId, request, allowLoss)
   return prepared.kind === "replay" ? prepared.receipt : prepared.run()
 }

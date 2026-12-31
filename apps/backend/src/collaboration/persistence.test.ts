@@ -8,6 +8,8 @@ const { canvases } = await import("../database")
 const { initializeHocuspocus, shutdownHocuspocus } = await import(".")
 const { executeCanvasCommand, readCanvasDocument } = await import("../commands")
 
+const person = { kind: "person" as const, userId: "alice", credentials: {} }
+
 initializeHocuspocus()
 after(async () => {
   await shutdownHocuspocus()
@@ -21,7 +23,7 @@ const readRow = async () => {
 
 it("命令返回前内容已落库，随后的读取能取回内容且不再写库", async () => {
   await db.insert(canvases).values({ id: "canvas" })
-  await executeCanvasCommand("canvas", {
+  await executeCanvasCommand(person, "canvas", {
     commandId: "command",
     name: "create_node",
     input: { type: "text", id: "note", position: { x: 1, y: 2 }, content: "kept" },
@@ -41,7 +43,7 @@ it("命令返回前内容已落库，随后的读取能取回内容且不再写�
   ])
 
   for (let read = 0; read < 3; read++) {
-    const { nodes } = await readCanvasDocument("canvas")
+    const { nodes } = await readCanvasDocument(person, "canvas")
     assert.equal(nodes[0]?.data.content, "kept")
   }
   assert.equal((await readRow()).version, 1)

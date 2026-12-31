@@ -9,6 +9,7 @@ import {
 } from "@workspace/commands"
 import { Command, CommanderError, Option } from "commander"
 import { z } from "zod"
+import { login, readToken } from "./login"
 
 const DEFAULT_SERVER_URL = "http://localhost:3001"
 
@@ -26,7 +27,7 @@ const executeCommandOptionsSchema = z.object({
   canvasId: z.string().min(1),
   input: z.string().min(1),
   commandId: z.string().min(1).max(128),
-  confirm: z.string().optional(),
+  approval: z.string().optional(),
   agentName: z.string().optional(),
   agentColor: z.string().optional(),
   agentModel: z.string().optional(),
@@ -74,12 +75,16 @@ async function requestJson(
   init?: Omit<RequestInit, "headers">
 ): Promise<unknown> {
   const normalizedServerUrl = normalizeServerUrl(serverUrl)
+  const token = await readToken(normalizedServerUrl)
   let response: Response
 
   try {
     response = await fetch(`${normalizedServerUrl}${path}`, {
       ...init,
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(token && { authorization: `Bearer ${token}` }),
+      },
     })
   } catch (error) {
     throw new CliError(
@@ -103,6 +108,10 @@ async function requestJson(
     throw new CliError("INVALID_RESPONSE", "Server response is not valid JSON data")
   }
   const body = parsedBody.data
+
+  if (response.status === 401) {
+    throw new CliError("SIGN_IN_REQUIRED", "Sign in first: flowpocus login")
+  }
 
   if (!response.ok) {
     const serverError = serverErrorBodySchema.safeParse(body)
@@ -152,6 +161,16 @@ const program = new Command()
       .env("FLOWPOCUS_SERVER_URL")
       .default(DEFAULT_SERVER_URL)
   )
+
+program
+  .command("login")
+  .description("Sign in through your browser, so the CLI can act as you")
+  .action(async () => {
+    const { server } = program.opts<{ server: string }>()
+    const normalizedServerUrl = normalizeServerUrl(server)
+    await login(normalizedServerUrl, (message) => process.stderr.write(`${message}\n`))
+    writeJson({ signedIn: true })
+  })
 
 const canvasPath = (id: string) => `/api/canvases/${encodeURIComponent(id)}`
 
@@ -204,11 +223,11 @@ canvases
 
 canvases
   .command("delete <id>")
-  .description("Delete a canvas. The first call only asks and returns a confirmation")
-  .option("--confirm <confirmation>", "Confirmation from the first call, once the user agrees")
-  .action(async (id: string, { confirm }: { confirm?: string }) => {
+  .description("Delete a canvas. The first call only returns a page where the user approves it")
+  .option("--approval <id>", "Approval from the first call, once the user has approved it")
+  .action(async (id: string, { approval }: { approval?: string }) => {
     const { server } = program.opts<{ server: string }>()
-    const query = confirm ? `?${new URLSearchParams({ confirmation: confirm })}` : ""
+    const query = approval ? `?${new URLSearchParams({ approval })}` : ""
     writeJson(await requestJson(server, `${canvasPath(id)}${query}`, { method: "DELETE" }))
   })
 
@@ -230,7 +249,7 @@ commands
   .requiredOption("--canvas-id <id>", "Target canvas ID")
   .requiredOption("--input <json>", "Command input as JSON")
   .option("--command-id <id>", "Stable idempotency ID", randomUUID())
-  .option("--confirm <confirmation>", "For deletes, from the first call, once the user agrees")
+  .option("--approval <id>", "For deletes, from the first call, once the user has approved it")
   .option("--agent-name <name>", "Cursor name shown to people watching the canvas")
   .option("--agent-color <hex>", "Cursor color as #rrggbb")
   .option("--agent-model <model>", "Model you run on, such as deepseek-v4")
@@ -242,7 +261,7 @@ commands
         canvasId: string
         input: string
         commandId: string
-        confirm?: string
+        approval?: string
         agentName?: string
         agentColor?: string
         agentModel?: string
@@ -255,7 +274,7 @@ commands
         commandId: input.commandId,
         name,
         input: parseInput(input.input),
-        confirmation: input.confirm,
+        approval: input.approval,
         agent: input.agentName
           ? {
               name: input.agentName,

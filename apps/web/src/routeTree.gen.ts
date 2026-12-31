@@ -10,12 +10,36 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ConsentRouteImport } from './routes/consent'
+import { Route as DeviceRouteImport } from './routes/device'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as ApproveApprovalIdRouteImport } from './routes/approve.$approvalId'
 import { Route as CanvasIndexRouteImport } from './routes/canvas.index'
 import { Route as CanvasCanvasIdRouteImport } from './routes/canvas.$canvasId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConsentRoute = ConsentRouteImport.update({
+  id: '/consent',
+  path: '/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeviceRoute = DeviceRouteImport.update({
+  id: '/device',
+  path: '/device',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApproveApprovalIdRoute = ApproveApprovalIdRouteImport.update({
+  id: '/approve/$approvalId',
+  path: '/approve/$approvalId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CanvasIndexRoute = CanvasIndexRouteImport.update({
@@ -31,30 +55,68 @@ const CanvasCanvasIdRoute = CanvasCanvasIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/consent': typeof ConsentRoute
+  '/device': typeof DeviceRoute
+  '/sign-in': typeof SignInRoute
+  '/approve/$approvalId': typeof ApproveApprovalIdRoute
   '/canvas/$canvasId': typeof CanvasCanvasIdRoute
   '/canvas/': typeof CanvasIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/consent': typeof ConsentRoute
+  '/device': typeof DeviceRoute
+  '/sign-in': typeof SignInRoute
+  '/approve/$approvalId': typeof ApproveApprovalIdRoute
   '/canvas/$canvasId': typeof CanvasCanvasIdRoute
   '/canvas': typeof CanvasIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/consent': typeof ConsentRoute
+  '/device': typeof DeviceRoute
+  '/sign-in': typeof SignInRoute
+  '/approve/$approvalId': typeof ApproveApprovalIdRoute
   '/canvas/$canvasId': typeof CanvasCanvasIdRoute
   '/canvas/': typeof CanvasIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/canvas/$canvasId' | '/canvas/'
+  fullPaths:
+    | '/'
+    | '/consent'
+    | '/device'
+    | '/sign-in'
+    | '/approve/$approvalId'
+    | '/canvas/$canvasId'
+    | '/canvas/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/canvas/$canvasId' | '/canvas'
-  id: '__root__' | '/' | '/canvas/$canvasId' | '/canvas/'
+  to:
+    | '/'
+    | '/consent'
+    | '/device'
+    | '/sign-in'
+    | '/approve/$approvalId'
+    | '/canvas/$canvasId'
+    | '/canvas'
+  id:
+    | '__root__'
+    | '/'
+    | '/consent'
+    | '/device'
+    | '/sign-in'
+    | '/approve/$approvalId'
+    | '/canvas/$canvasId'
+    | '/canvas/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ConsentRoute: typeof ConsentRoute
+  DeviceRoute: typeof DeviceRoute
+  SignInRoute: typeof SignInRoute
+  ApproveApprovalIdRoute: typeof ApproveApprovalIdRoute
   CanvasCanvasIdRoute: typeof CanvasCanvasIdRoute
   CanvasIndexRoute: typeof CanvasIndexRoute
 }
@@ -66,6 +128,34 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/consent': {
+      id: '/consent'
+      path: '/consent'
+      fullPath: '/consent'
+      preLoaderRoute: typeof ConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/device': {
+      id: '/device'
+      path: '/device'
+      fullPath: '/device'
+      preLoaderRoute: typeof DeviceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/approve/$approvalId': {
+      id: '/approve/$approvalId'
+      path: '/approve/$approvalId'
+      fullPath: '/approve/$approvalId'
+      preLoaderRoute: typeof ApproveApprovalIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/canvas/': {
@@ -87,6 +177,10 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ConsentRoute: ConsentRoute,
+  DeviceRoute: DeviceRoute,
+  SignInRoute: SignInRoute,
+  ApproveApprovalIdRoute: ApproveApprovalIdRoute,
   CanvasCanvasIdRoute: CanvasCanvasIdRoute,
   CanvasIndexRoute: CanvasIndexRoute,
 }

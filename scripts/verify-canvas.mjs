@@ -4,10 +4,15 @@ import { resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
 import {
+  authorizeAgent,
+  browserCookies,
   deleteCanvas,
+  emailOf,
   freePort,
   launchBrowser,
+  PASSWORD,
   requestJson,
+  signIn,
   startProcess,
   waitFor,
 } from "./lib/harness.mjs"
@@ -33,21 +38,23 @@ const startApp = () =>
     env: {
       PORT: String(backendPort),
       WEB_PORT: String(webPort),
-      VITE_WS_URL: `ws://localhost:${backendPort}/collaboration`,
+      VITE_API_URL: backend,
     },
   })
 
-const request = (path, init) => requestJson(`${backend}${path}`, init)
-
-const sendCommand = (canvasId, command) =>
+const sendCommand = (headers, canvasId, command) =>
   fetch(`${backend}/api/commands/${canvasId}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify({ commandId: randomUUID(), ...command }),
   }).then((response) => response.json())
 
-const addNode = (canvasId, id, position) =>
-  sendCommand(canvasId, { name: "create_node", input: { type: "text", id, position, content: id } })
+async function signInThroughPage(page, name) {
+  await page.waitForURL("**/sign-in?**")
+  await page.getByLabel("Email").fill(emailOf(name))
+  await page.getByLabel("Password").fill(PASSWORD)
+  await page.getByRole("button", { name: "Sign in" }).click()
+}
 
 async function dragUntil(page, node, isDone, beforeDrop) {
   const box = await node.boundingBox()
@@ -66,23 +73,38 @@ async function dragUntil(page, node, isDone, beforeDrop) {
   return midDrag
 }
 
-async function verify(browser, canvasId) {
+async function verify(browser, canvasId, alice) {
+  const bob = await signIn(backend, web, "bob")
+  const agent = await authorizeAgent(backend, alice, "Verifier")
+  const addNode = (id, position) =>
+    sendCommand(agent, canvasId, {
+      name: "create_node",
+      input: { type: "text", id, position, content: id },
+    })
   const agentIds = Array.from({ length: AGENT_NODES }, (_, index) => `agent-${index}`)
-  const readNodes = async () => (await request(`/api/canvases/${canvasId}/document`)).nodes
+  const readNodes = async () =>
+    (await requestJson(`${backend}/api/canvases/${canvasId}/document`, { headers: alice })).nodes
   const agentNodesIn = (nodes) => nodes.filter((node) => agentIds.includes(node.id)).length
 
-  await addNode(canvasId, "person", { x: 0, y: 0 })
+  await addNode("person", { x: 0, y: 0 })
   const pageErrors = []
-  const openAs = async (user) => {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const open = async (enter) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const page = await context.newPage()
     page.on("pageerror", (error) => pageErrors.push(error.message))
-    await page.goto(`${web}/canvas/${canvasId}?user=${user}`)
+    await enter(context, page)
     const person = page.locator('.react-flow__node[data-id="person"]')
     await person.waitFor()
     return { page, person }
   }
-  const { page, person } = await openAs("alice")
-  const viewer = await openAs("bob")
+  const { page, person } = await open(async (_, tab) => {
+    await tab.goto(`${web}/canvas/${canvasId}`)
+    await signInThroughPage(tab, "alice")
+  })
+  const viewer = await open(async (context, tab) => {
+    await context.addCookies(browserCookies(web, bob))
+    await tab.goto(`${web}/canvas/${canvasId}`)
+  })
   const positionOf = (list) => list.find((node) => node.id === "person")?.position
   const shownAt = () => viewer.person.evaluate((node) => node.style.transform)
   const shownBeforeDrag = await shownAt()
@@ -91,7 +113,7 @@ async function verify(browser, canvasId) {
   const commands = Promise.all(
     agentIds.map(async (id, index) => {
       await sleep(index * 150)
-      return addNode(canvasId, id, { x: (index % 5) * 300, y: 300 + Math.floor(index / 5) * 220 })
+      return addNode(id, { x: (index % 5) * 300, y: 300 + Math.floor(index / 5) * 220 })
     })
   ).finally(() => {
     commandsDone = true
@@ -145,7 +167,7 @@ async function verify(browser, canvasId) {
       () => true,
       () => false
     )
-  await sendCommand(canvasId, {
+  await sendCommand(agent, canvasId, {
     name: "update_node",
     input: { nodeId: "agent-0", content: "rewritten by an agent" },
   })
@@ -153,7 +175,7 @@ async function verify(browser, canvasId) {
     shownNode("agent-0").getByText("rewritten by an agent"),
     "visible"
   )
-  await sendCommand(canvasId, {
+  await sendCommand(agent, canvasId, {
     name: "create_edge",
     input: { source: "agent-0", target: "agent-6" },
   })
@@ -161,15 +183,18 @@ async function verify(browser, canvasId) {
   await viewer.page.screenshot({ path: resolve(out, "agent-edits.png") })
 
   const deletion = { name: "delete_nodes", input: { nodeIds: ["agent-0"] } }
-  const { error: question } = await sendCommand(canvasId, deletion)
-  await sleep(500)
-  const keptUntilConfirmed = (await shownNode("agent-0").count()) === 1
-  const { confirmation } = question?.details ?? {}
-  await sendCommand(canvasId, { ...deletion, confirmation })
+  const { error: question } = await sendCommand(agent, canvasId, deletion)
+  const card = (tab) => tab.getByRole("region", { name: "Verifier needs your approval" })
+  const cardShown = await isShown(card(page), "visible")
+  await page.screenshot({ path: resolve(out, "approval.png") })
+  const cardShownToOthers = await card(viewer.page).count()
+  const keptUntilApproved = (await shownNode("agent-0").count()) === 1
+  await card(page).getByRole("button", { name: "Delete" }).click()
+  const cardClosed = await isShown(card(page), "detached")
+  const { approval } = question?.details ?? {}
+  await sendCommand(agent, canvasId, { ...deletion, approval })
   const deletionShown =
     (await isShown(shownNode("agent-0"), "detached")) && (await isShown(shownEdges, "detached"))
-
-  const entry = await fetch(`${web}/canvas?user=alice`, { redirect: "manual" })
 
   return {
     "every command returned a receipt": [
@@ -193,12 +218,11 @@ async function verify(browser, canvasId) {
     ],
     "an agent's edit is shown live": [editShown, true],
     "an agent's edge is shown live": [edgeShown, true],
-    "an unconfirmed delete changes nothing": [keptUntilConfirmed, true],
-    "a confirmed delete removes the node and its edge live": [deletionShown, true],
-    "/canvas keeps the user": [
-      entry.headers.get("location")?.endsWith("/canvas/showcase?user=alice") ?? false,
-      true,
-    ],
+    "the agent's owner is asked on the canvas": [cardShown, true],
+    "nobody else is asked": [cardShownToOthers, 0],
+    "nothing is deleted before the approval": [keptUntilApproved, true],
+    "the question closes once answered": [cardClosed, true],
+    "an approved delete removes the node and its edge live": [deletionShown, true],
     "handles sit where withKnownLayout assumes": [handlesAt, "0,0.5,6 | 1,0.5,6"],
     "the page threw no errors": [pageErrors.length, 0],
   }
@@ -208,6 +232,7 @@ await mkdir(out, { recursive: true })
 const app = startApp()
 let browser
 let canvasId
+let alice
 let failure
 let checks = {}
 try {
@@ -219,18 +244,20 @@ try {
     return responses.every((response) => response?.ok)
   })
   browser = await launchBrowser()
+  alice = await signIn(backend, web, "alice")
   canvasId = (
-    await request("/api/canvases", {
+    await requestJson(`${backend}/api/canvases`, {
       method: "POST",
+      headers: alice,
       body: JSON.stringify({ name: "verify:canvas" }),
     })
   ).id
-  checks = await verify(browser, canvasId)
+  checks = await verify(browser, canvasId, alice)
 } catch (error) {
   failure = error
 } finally {
   await browser?.close()
-  if (canvasId) await deleteCanvas(backend, canvasId).catch(() => {})
+  if (canvasId) await deleteCanvas(backend, canvasId, alice).catch(() => {})
   await app.stop()
 }
 

@@ -10,12 +10,11 @@ const selectGestures = (peers: Peer[]): PeerGestures =>
 export function useYjsCollaboration({
   serverUrl,
   canvasId,
-  token,
   user,
 }: CollaborationOptions): CollaborationState & CollaborationActions {
   const session = useMemo(
-    () => createCanvasSession({ serverUrl, canvasId, token, user }),
-    [serverUrl, canvasId, token, user]
+    () => createCanvasSession({ serverUrl, canvasId, user }),
+    [serverUrl, canvasId, user]
   )
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
   const peerGestures = usePeers(state.awareness, selectGestures)

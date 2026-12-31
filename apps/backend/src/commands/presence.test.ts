@@ -148,14 +148,17 @@ describe("prepareCanvasCommand", () => {
   it("首次执行给出光标的落点和动作，重放时不再移动光标", () => {
     const document = createDocument()
 
-    const first = prepareCanvasCommand(document, "canvas-1", request)
+    const first = prepareCanvasCommand(document, "canvas-1", request, () => undefined)
     assert.ok(first.kind === "run")
     assert.deepEqual(first.focus, {
       position: { x: 10, y: 20 },
       activity: "Creating image node",
     })
 
-    executeCanvasCommandInDocument(document, "canvas-1", request)
-    assert.equal(prepareCanvasCommand(document, "canvas-1", request).kind, "replay")
+    executeCanvasCommandInDocument(document, "canvas-1", request, () => undefined)
+    assert.equal(
+      prepareCanvasCommand(document, "canvas-1", request, () => undefined).kind,
+      "replay"
+    )
   })
 })

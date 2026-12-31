@@ -2,6 +2,7 @@ import { HocuspocusProvider, WebSocketStatus } from "@hocuspocus/provider"
 import { getRandomUserColor } from "@workspace/canvas/lib/colors"
 import type { Edge, Node } from "@xyflow/react"
 import * as Y from "yjs"
+import { decideApproval, listPendingApprovals } from "@/lib/approvals"
 import {
   type Gestures,
   readSharedElements,
@@ -33,7 +34,6 @@ const SEND_INTERVAL_MS = 40
 export function createCanvasSession({
   serverUrl,
   canvasId,
-  token,
   user,
 }: CollaborationOptions): CanvasSession {
   const clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -48,6 +48,7 @@ export function createCanvasSession({
     status: "disconnected",
     self,
     awareness: null,
+    approvals: [],
     canUndo: false,
     canRedo: false,
   }
@@ -61,6 +62,16 @@ export function createCanvasSession({
     for (const listener of listeners) listener()
   }
 
+  const keepShownApprovals = () => undefined
+
+  function showApprovals() {
+    listPendingApprovals().then(
+      (pending) =>
+        setState({ approvals: pending.filter((approval) => approval.canvasId === canvasId) }),
+      keepShownApprovals
+    )
+  }
+
   function open(): Connection {
     const ydoc = new Y.Doc()
     const nodes: SharedElements<Node> = ydoc.getMap("nodes")
@@ -70,9 +81,12 @@ export function createCanvasSession({
       url: `${serverUrl}/${canvasId}`,
       name: canvasId,
       document: ydoc,
-      token: token ?? "",
       flushDelay: SEND_INTERVAL_MS,
-      onConnect: () => setState({ status: "connected", error: undefined }),
+      onConnect: () => {
+        setState({ status: "connected", error: undefined })
+        showApprovals()
+      },
+      onStateless: showApprovals,
       onClose: () => setState({ status: "disconnected" }),
       onAuthenticationFailed: ({ reason }) => setState({ status: "error", error: reason }),
       onStatus: ({ status }) => {
@@ -158,6 +172,10 @@ export function createCanvasSession({
       redo: () => connection?.undoManager.redo(),
       updateCursor: (position) => connection?.publish("cursor", position),
       updateSelection: (nodeIds) => connection?.publish("selection", nodeIds),
+      decideApproval: async (id, decision) => {
+        await decideApproval(id, decision)
+        showApprovals()
+      },
     },
   }
 }

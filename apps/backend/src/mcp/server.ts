@@ -7,6 +7,7 @@ import {
   updateCanvasInputSchema,
 } from "@workspace/commands"
 import { z } from "zod"
+import type { Agent } from "../auth"
 import {
   canvasDocumentSchema,
   canvasSummarySchema,
@@ -18,23 +19,21 @@ import {
   readCanvasDocument,
   updateCanvas,
 } from "../commands"
-import { confirmWithUser, fail } from "./confirmation"
+import { askInBrowser, fail } from "./approval"
 
 const INSTRUCTIONS = `Flowpocus is a canvas that people and agents edit together, live.
 Call list_canvases to find a canvas and get_canvas to read its nodes and edges before changing it.
 Coordinates are pixels, x grows to the right and y grows downwards. A text node is 240 by 160 unless you size it, so leave a gap between nodes.
-Every delete is confirmed by the user. Most clients ask them directly, so a delete that succeeds was confirmed. If a tool answers CONFIRMATION_REQUIRED instead, show them its message and wait for their answer.`
+The user approves every delete on a page in their browser. If a tool answers APPROVAL_REQUIRED or APPROVAL_PENDING, give them its question and URL, wait until they say they decided, then call the tool again with the approval it gave you.`
 
 const canvasIdSchema = z.string().min(1)
-const confirmationSchema = z
+const approvalSchema = z
   .string()
   .optional()
-  .describe(
-    "Leave this out. Set it only after a CONFIRMATION_REQUIRED error, to the value it gave you, and only once the user has agreed."
-  )
+  .describe("Only after an APPROVAL_REQUIRED or APPROVAL_PENDING error: the approval it gave you.")
 
-interface Confirmation {
-  confirmation?: string
+interface Approval {
+  approval?: string
 }
 
 const succeed = (value: Record<string, unknown>): CallToolResult => ({
@@ -42,7 +41,7 @@ const succeed = (value: Record<string, unknown>): CallToolResult => ({
   structuredContent: value,
 })
 
-export function createMcpServer(): McpServer {
+export function createMcpServer(agent: Agent): McpServer {
   const server = new McpServer(
     { name: "flowpocus", title: "Flowpocus", version: "0.0.1" },
     { instructions: INSTRUCTIONS }
@@ -71,7 +70,7 @@ export function createMcpServer(): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ canvasId }) =>
-      readCanvasDocument(canvasId)
+      readCanvasDocument(agent, canvasId)
         .then(({ nodes, edges }) => succeed({ nodes, edges }))
         .catch(fail)
   )
@@ -102,20 +101,20 @@ export function createMcpServer(): McpServer {
     "delete_canvas",
     {
       description:
-        "Delete a canvas and everything on it. The user confirms first. Fails while anyone has it open.",
-      inputSchema: z.object({ canvasId: canvasIdSchema, confirmation: confirmationSchema }),
+        "Delete a canvas and everything on it. The user approves it first. Fails while anyone has it open.",
+      inputSchema: z.object({ canvasId: canvasIdSchema, approval: approvalSchema }),
       outputSchema: deletedCanvasSchema,
       annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    ({ canvasId, confirmation }, context) =>
-      confirmWithUser(context, confirmation, async (confirmed) =>
-        succeed(await deleteCanvas(canvasId, confirmed))
+    ({ canvasId, approval }, context) =>
+      askInBrowser(context, agent, approval, async (approved) =>
+        succeed(await deleteCanvas(agent, canvasId, approved))
       )
   )
 
   for (const [name, definition] of Object.entries(canvasCommandDefinitions)) {
     const { description, destructive, inputSchema } = definition
-    const confirms = destructive ? " The user confirms first." : ""
+    const approves = destructive ? " The user approves it first." : ""
     const request = z.object({
       canvasId: canvasIdSchema,
       commandId: z.string().min(1).max(128).describe("Stable idempotency key for this change"),
@@ -127,21 +126,19 @@ export function createMcpServer(): McpServer {
         ),
     })
     const tool = {
-      description: `${description}.${confirms} Retrying with the same commandId and input is safe and never applies it twice.`,
+      description: `${description}.${approves} Retrying with the same commandId and input is safe and never applies it twice.`,
       outputSchema: canvasCommandReceiptSchema,
       annotations: { destructiveHint: destructive, idempotentHint: true, openWorldHint: false },
     }
-    const run = async ({ canvasId, ...command }: z.infer<typeof request> & Confirmation) =>
-      succeed(await executeCanvasCommand(canvasId, { ...command, name }))
+    const run = async ({ canvasId, ...command }: z.infer<typeof request> & Approval) =>
+      succeed(await executeCanvasCommand(agent, canvasId, { ...command, name }))
 
     if (destructive) {
       server.registerTool(
         name,
-        { ...tool, inputSchema: request.extend({ confirmation: confirmationSchema }) },
+        { ...tool, inputSchema: request.extend({ approval: approvalSchema }) },
         (input, context) =>
-          confirmWithUser(context, input.confirmation, (confirmation) =>
-            run({ ...input, confirmation })
-          )
+          askInBrowser(context, agent, input.approval, (approval) => run({ ...input, approval }))
       )
     } else {
       server.registerTool(name, { ...tool, inputSchema: request }, (input) =>

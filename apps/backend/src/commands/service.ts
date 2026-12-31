@@ -1,5 +1,6 @@
 import type { DirectConnection, Document, Hocuspocus } from "@hocuspocus/server"
 import {
+  APPROVAL_REQUIRED,
   type CanvasCommandReceipt,
   type CanvasCommandRequest,
   canvasCommandReceiptSchema,
@@ -7,8 +8,10 @@ import {
 import { eq } from "drizzle-orm"
 import type * as Y from "yjs"
 import { z } from "zod"
+import type { Caller, Credentials } from "../auth"
 import { routeCanvas } from "../collaboration"
 import { type CanvasEdge, type CanvasNode, canvases, db } from "../database"
+import { withApproval } from "./approvals"
 import { executeCanvasCommandInDocument, prepareCanvasCommand } from "./canvas-command"
 import { CanvasCommandError } from "./errors"
 import { openAgentPresence } from "./presence"
@@ -32,7 +35,7 @@ export const canvasDocumentSchema = z.object({
 })
 
 const ownerFailureSchema = z.object({
-  status: z.literal([400, 404, 409, 500, 503]).catch(500),
+  status: z.literal([400, 401, 403, 404, 409, 500, 503]).catch(500),
   error: z
     .object({ code: z.string(), message: z.string(), details: z.unknown().optional() })
     .catch({ code: "OWNER_ERROR", message: "Canvas owner failed the request" }),
@@ -53,13 +56,14 @@ export async function routeOrFail(canvasId: string) {
 export async function callOwner<T>(
   schema: z.ZodType<T>,
   url: string,
+  credentials: Credentials,
   init?: Omit<RequestInit, "headers">
 ): Promise<T> {
   let response: Response
   try {
     response = await fetch(url, {
       ...init,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...credentials },
     })
   } catch {
     throw new CanvasCommandError(
@@ -119,6 +123,7 @@ async function transactIn<T>(connection: DirectConnection, fn: (document: Y.Doc)
 }
 
 export async function executeCanvasCommand(
+  caller: Caller,
   canvasId: string,
   request: CanvasCommandRequest
 ): Promise<CanvasCommandReceipt> {
@@ -127,6 +132,7 @@ export async function executeCanvasCommand(
     return callOwner(
       canvasCommandReceiptSchema,
       `${route.url}/api/commands/${encodeURIComponent(canvasId)}`,
+      caller.credentials,
       { method: "POST", body: JSON.stringify(request) }
     )
   }
@@ -135,34 +141,44 @@ export async function executeCanvasCommand(
     route.hocuspocus,
     canvasId,
     { type: "server-command", commandId: request.commandId },
-    async (connection, document) => {
-      const prepared = prepareCanvasCommand(document, canvasId, request)
-      if (prepared.kind === "replay") return prepared.receipt
+    (connection, document) =>
+      withApproval(caller, canvasId, request.approval, async (allowLoss) => {
+        const prepared = prepareCanvasCommand(document, canvasId, request, allowLoss)
+        if (prepared.kind === "replay") return prepared.receipt
 
-      const presence = openAgentPresence(document, canvasId, request.agent ?? DEFAULT_AGENT)
-      await presence?.approach(prepared.focus.position, prepared.focus.activity)
+        const presence = openAgentPresence(document, canvasId, request.agent ?? DEFAULT_AGENT)
+        await presence?.approach(prepared.focus.position, prepared.focus.activity)
 
-      let selection: string[] = []
-      try {
-        const receipt = await transactIn(connection, (live) =>
-          executeCanvasCommandInDocument(live, canvasId, request)
-        )
-        const { nodeId } = receipt.result
-        if (typeof nodeId === "string") selection = [nodeId]
-        return receipt
-      } finally {
-        presence?.settle(selection)
-      }
-    }
+        let selection: string[] = []
+        try {
+          const receipt = await transactIn(connection, (live) =>
+            executeCanvasCommandInDocument(live, canvasId, request, allowLoss)
+          )
+          const { nodeId } = receipt.result
+          if (typeof nodeId === "string") selection = [nodeId]
+          return receipt
+        } finally {
+          presence?.settle(selection)
+        }
+      }).catch((error: unknown) => {
+        if (error instanceof CanvasCommandError && error.code === APPROVAL_REQUIRED) {
+          document.broadcastStateless(APPROVAL_REQUIRED)
+        }
+        throw error
+      })
   )
 }
 
-export async function readCanvasDocument(canvasId: string): Promise<CanvasDocument> {
+export async function readCanvasDocument(
+  { credentials }: Caller,
+  canvasId: string
+): Promise<CanvasDocument> {
   const route = await routeOrFail(canvasId)
   if (route.kind === "remote") {
     return callOwner(
       canvasDocumentSchema,
-      `${route.url}/api/canvases/${encodeURIComponent(canvasId)}/document`
+      `${route.url}/api/canvases/${encodeURIComponent(canvasId)}/document`,
+      credentials
     )
   }
 

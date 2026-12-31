@@ -1,4 +1,6 @@
+export { approvalRoutes } from "./approvals"
+export { authRoutes } from "./auth"
 export { canvasRoutes } from "./canvases"
 export { commandRoutes } from "./commands"
 export { healthRoutes } from "./health"
-export { closeMcp, mcpRoutes } from "./mcp"
+export { mcpRoutes } from "./mcp"

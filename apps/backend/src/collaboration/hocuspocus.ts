@@ -1,16 +1,16 @@
 import crypto from "node:crypto"
 import type { Extension } from "@hocuspocus/server"
 import { Hocuspocus } from "@hocuspocus/server"
+import { findPerson } from "../auth"
 import { canvases, db } from "../database"
 import { createLogger } from "../lib/logger"
 import { type CanvasPlacement, createCluster } from "../placement"
-import { type AuthenticatedUser, authenticate } from "./authentication"
 import { persistenceExtension } from "./persistence"
 
 const logger = createLogger("hocuspocus")
 
 interface AuthContext {
-  user: AuthenticatedUser
+  userId: string
 }
 
 const instanceId = process.env.INSTANCE_ID ?? crypto.randomUUID()
@@ -63,11 +63,13 @@ function createHocuspocusInstance(
     debounce: 3000,
     maxDebounce: 15000,
 
-    onAuthenticate: async ({ token, documentName }): Promise<AuthContext> => {
-      const user = authenticate(token)
+    onAuthenticate: async ({ requestHeaders, documentName }): Promise<AuthContext> => {
+      const person = await findPerson(requestHeaders)
+      if (!person) throw new Error("Sign in to open a canvas")
+      const { userId } = person
       await createCanvasIfMissing(documentName)
-      logger.info({ userId: user.id, canvasId: documentName }, "Authentication successful")
-      return { user }
+      logger.info({ userId, canvasId: documentName }, "Authentication successful")
+      return { userId }
     },
 
     onConnect: async ({ documentName, socketId }) => {

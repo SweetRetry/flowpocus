@@ -23,6 +23,7 @@ import { createImageNode, createTextNode, createVideoNode } from "@workspace/can
 import { withKnownLayout } from "@workspace/canvas/lib/node-layout"
 import { createElementId } from "@workspace/commands/ids"
 import { useYjsCollaboration } from "@/hooks/collaboration"
+import { ApprovalCard } from "./approval-card"
 import { PeerCursors, PeerMiniMap, PeopleBadge } from "./presence"
 
 const FocusOverlay = lazy(() =>
@@ -42,8 +43,7 @@ const PRO_OPTIONS = { hideAttribution: true }
 
 interface CanvasEditorProps {
   canvasId: string
-  serverUrl?: string
-  token?: string
+  serverUrl: string
   user?: {
     id: string
     name: string
@@ -51,12 +51,7 @@ interface CanvasEditorProps {
   }
 }
 
-export function CanvasEditor({
-  canvasId,
-  serverUrl = "ws://localhost:3001/collaboration",
-  token,
-  user,
-}: CanvasEditorProps) {
+export function CanvasEditor({ canvasId, serverUrl, user }: CanvasEditorProps) {
   const reactFlowRef = useRef<ReactFlowInstance | null>(null)
 
   const {
@@ -65,6 +60,7 @@ export function CanvasEditor({
     status,
     self,
     awareness,
+    approvals,
     error,
     canUndo,
     canRedo,
@@ -74,7 +70,8 @@ export function CanvasEditor({
     redo,
     updateCursor,
     updateSelection,
-  } = useYjsCollaboration({ serverUrl, canvasId, token, user })
+    decideApproval,
+  } = useYjsCollaboration({ serverUrl, canvasId, user })
 
   const laidOutNodes = useMemo(() => nodes.map(withKnownLayout), [nodes])
 
@@ -170,6 +167,12 @@ export function CanvasEditor({
 
       <div className="absolute right-4 top-4 z-10">
         <PeopleBadge awareness={awareness} self={self} status={status} error={error} />
+      </div>
+
+      <div className="absolute right-4 top-16 z-10 grid gap-3">
+        {approvals.map((approval) => (
+          <ApprovalCard key={approval.id} approval={approval} onDecide={decideApproval} />
+        ))}
       </div>
 
       <ReactFlow

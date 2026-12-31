@@ -14,14 +14,17 @@
       "cache": false,
       "persistent": true,
       "passThroughEnv": [
+        "BETTER_AUTH_SECRET",
         "CLUSTER_MODE",
         "DATABASE_URL",
         "INSTANCE_ID",
         "INSTANCE_URL",
         "LOG_LEVEL",
         "PORT",
+        "PUBLIC_URL",
         "REDIS_URL",
-        "WEB_PORT"
+        "WEB_PORT",
+        "WEB_URL"
       ]
     },
     "test": {

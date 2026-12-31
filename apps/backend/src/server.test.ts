@@ -5,15 +5,9 @@ import { after, describe, it } from "node:test"
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import { z } from "zod"
 import { createTestDatabase } from "./lib/test-database"
+import { signUp } from "./lib/test-identity"
 
-const failureSchema = z.object({
-  error: z
-    .object({
-      code: z.string(),
-      details: z.object({ confirmation: z.string() }).optional(),
-    })
-    .optional(),
-})
+const failureSchema = z.object({ error: z.object({ code: z.string() }).optional() })
 
 const { drop } = await createTestDatabase()
 const servers: Bun.Subprocess[] = []
@@ -55,7 +49,19 @@ async function startServer(env?: Record<string, string>): Promise<number> {
   throw new Error("Server did not become healthy")
 }
 
-function connect(port: number, canvasId: string, token: string): Promise<"accepted" | "rejected"> {
+function socketWith(headers: Record<string, string>) {
+  return class extends WebSocket {
+    constructor(url: string) {
+      super(url, { headers })
+    }
+  }
+}
+
+function connect(
+  port: number,
+  canvasId: string,
+  headers: Record<string, string>
+): Promise<"accepted" | "rejected"> {
   return new Promise((resolve) => {
     const settle = (outcome: "accepted" | "rejected") => {
       resolve(outcome)
@@ -64,48 +70,52 @@ function connect(port: number, canvasId: string, token: string): Promise<"accept
     const provider = new HocuspocusProvider({
       url: `ws://localhost:${port}/collaboration/${canvasId}`,
       name: canvasId,
-      token,
+      WebSocketPolyfill: socketWith(headers),
       onAuthenticated: () => settle("accepted"),
       onAuthenticationFailed: () => settle("rejected"),
     })
   })
 }
 
-const encode = (payload: object) => Buffer.from(JSON.stringify(payload)).toString("base64")
-const mockToken = `mock.${encode({ sub: "alice" })}.dev-signature`
-const unsignedJwt = `${encode({ alg: "none" })}.${encode({ sub: "admin" })}.not-a-signature`
+const signUpOn = (port: number, name: string) =>
+  signUp((path, init) => fetch(`http://localhost:${port}${path}`, init), name)
 
 describe("collaboration server", () => {
   it("多个客户端同时首次打开同一个画布，全部连接成功", async () => {
     const port = await startServer()
+    const person = await signUpOn(port, "crowd")
 
     for (let round = 0; round < 5; round++) {
-      const clients = Array.from({ length: 6 }, () => connect(port, `new-${round}`, mockToken))
+      const clients = Array.from({ length: 6 }, () => connect(port, `new-${round}`, person))
       assert.deepEqual(await Promise.all(clients), Array(6).fill("accepted"))
     }
   })
 
-  it("没有验证过签名的令牌不能登录，生产环境也不接受 mock 令牌", async () => {
-    const development = await startServer()
-    const production = await startServer({ NODE_ENV: "production" })
+  it("没有登录，或者从其他网站发起，都不能打开画布", async () => {
+    const port = await startServer()
+    const person = await signUpOn(port, "visitor")
 
-    assert.equal(await connect(development, "dev-canvas", unsignedJwt), "rejected")
-    assert.equal(await connect(production, "prod-canvas", unsignedJwt), "rejected")
-    assert.equal(await connect(production, "prod-canvas", mockToken), "rejected")
+    assert.equal(await connect(port, "private", {}), "rejected")
+    assert.equal(
+      await connect(port, "private", { ...person, origin: "https://evil.example" }),
+      "rejected"
+    )
+    assert.equal(await connect(port, "private", person), "accepted")
   })
 
   it("有人开着画布时不能删除，关掉后才可以", async () => {
     const port = await startServer()
     const url = `http://localhost:${port}/api/canvases/open-canvas`
-    const remove = async (query = "") => {
-      const response = await fetch(`${url}${query}`, { method: "DELETE" })
+    const person = await signUpOn(port, "owner")
+    const remove = async () => {
+      const response = await fetch(url, { method: "DELETE", headers: person })
       return failureSchema.parse(await response.json()).error
     }
     const provider = await new Promise<HocuspocusProvider>((resolve) => {
       const joining: HocuspocusProvider = new HocuspocusProvider({
         url: `ws://localhost:${port}/collaboration/open-canvas`,
         name: "open-canvas",
-        token: mockToken,
+        WebSocketPolyfill: socketWith(person),
         onSynced: () => resolve(joining),
       })
     })
@@ -114,13 +124,12 @@ describe("collaboration server", () => {
 
     provider.destroy()
     let refusal = await remove()
-    for (let attempt = 0; attempt < 100 && refusal?.code === "CANVAS_IN_USE"; attempt++) {
+    for (let attempt = 0; attempt < 100 && refusal; attempt++) {
       await Bun.sleep(50)
       refusal = await remove()
     }
-    assert.equal(refusal?.code, "CONFIRMATION_REQUIRED")
-    assert.equal(await remove(`?confirmation=${refusal.details?.confirmation}`), undefined)
-    assert.equal((await fetch(url)).status, 404)
+    assert.equal(refusal, undefined)
+    assert.equal((await fetch(url, { headers: person })).status, 404)
   })
 
   it("端口已被占用时启动失败，不与另一个实例共享端口", async () => {

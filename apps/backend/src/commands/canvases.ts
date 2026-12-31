@@ -1,9 +1,11 @@
 import { type CreateCanvasInput, createCanvasId, type UpdateCanvasInput } from "@workspace/commands"
 import { desc, eq } from "drizzle-orm"
 import { z } from "zod"
+import type { Caller } from "../auth"
 import { canvases, db } from "../database"
 import { createLogger } from "../lib/logger"
-import { CanvasCommandError, requireConfirmation } from "./errors"
+import { withApproval } from "./approvals"
+import { CanvasCommandError } from "./errors"
 import { callOwner, routeOrFail } from "./service"
 
 const logger = createLogger("canvases")
@@ -79,42 +81,45 @@ export async function updateCanvas(
 }
 
 export async function deleteCanvas(
+  caller: Caller,
   canvasId: string,
-  confirmation?: string
+  approval?: string
 ): Promise<z.infer<typeof deletedCanvasSchema>> {
   const route = await routeOrFail(canvasId)
   if (route.kind === "remote") {
-    const query = confirmation ? `?${new URLSearchParams({ confirmation }).toString()}` : ""
+    const query = approval ? `?${new URLSearchParams({ approval }).toString()}` : ""
     return callOwner(
       deletedCanvasSchema,
       `${route.url}/api/canvases/${encodeURIComponent(canvasId)}${query}`,
+      caller.credentials,
       { method: "DELETE" }
     )
   }
 
-  const canvas = await db.query.canvases.findFirst({
-    where: eq(canvases.id, canvasId),
-    columns: { name: true, version: true, nodes: true, edges: true },
+  return withApproval(caller, canvasId, approval, async (allowLoss) => {
+    const canvas = await db.query.canvases.findFirst({
+      where: eq(canvases.id, canvasId),
+      columns: { name: true, version: true, nodes: true, edges: true },
+    })
+    if (!canvas) throw notFound()
+
+    const windows = route.hocuspocus.documents.get(canvasId)?.getConnections().length ?? 0
+    if (windows > 0) {
+      throw new CanvasCommandError(
+        "CANVAS_IN_USE",
+        409,
+        `Canvas ${canvasId} is open in ${windows} browser window${windows === 1 ? "" : "s"}. Ask people to close it before deleting it.`
+      )
+    }
+
+    const { name, version, nodes, edges } = canvas
+    allowLoss({
+      question: `Delete canvas "${name}" (${canvasId}) with ${nodes?.length ?? 0} nodes and ${edges?.length ?? 0} edges? This cannot be undone.`,
+      affected: { name, version },
+    })
+
+    await db.delete(canvases).where(eq(canvases.id, canvasId))
+    logger.info({ canvasId }, "Canvas deleted")
+    return { id: canvasId, deleted: true }
   })
-  if (!canvas) throw notFound()
-
-  const windows = route.hocuspocus.documents.get(canvasId)?.getConnections().length ?? 0
-  if (windows > 0) {
-    throw new CanvasCommandError(
-      "CANVAS_IN_USE",
-      409,
-      `Canvas ${canvasId} is open in ${windows} browser window${windows === 1 ? "" : "s"}. Ask people to close it before deleting it.`
-    )
-  }
-
-  const { name, version, nodes, edges } = canvas
-  requireConfirmation(
-    confirmation,
-    `Delete canvas "${name}" (${canvasId}) with ${nodes?.length ?? 0} nodes and ${edges?.length ?? 0} edges? This cannot be undone.`,
-    { canvasId, name, version }
-  )
-
-  await db.delete(canvases).where(eq(canvases.id, canvasId))
-  logger.info({ canvasId }, "Canvas deleted")
-  return { id: canvasId, deleted: true }
 }

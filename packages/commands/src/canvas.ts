@@ -122,9 +122,14 @@ export const updateCanvasInputSchema = createCanvasInputSchema.partial()
 export type CreateCanvasInput = z.infer<typeof createCanvasInputSchema>
 export type UpdateCanvasInput = z.infer<typeof updateCanvasInputSchema>
 
-export const CONFIRMATION_REQUIRED = "CONFIRMATION_REQUIRED"
+export const APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
+export const APPROVAL_PENDING = "APPROVAL_PENDING"
 
-export const confirmationDetailsSchema = z.object({ confirmation: z.string(), next: z.string() })
+export const approvalDetailsSchema = z.object({
+  approval: z.string(),
+  url: z.url(),
+  next: z.string(),
+})
 
 export const canvasAgentSchema = z.object({
   name: z.string().min(1).max(40),
@@ -143,7 +148,7 @@ export const canvasCommandRequestSchema = z.object({
   commandId: z.string().min(1).max(128),
   name: z.string().min(1).max(128),
   input: z.unknown(),
-  confirmation: z.string().optional(),
+  approval: z.string().optional(),
   agent: canvasAgentSchema.optional(),
 })
 

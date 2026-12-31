@@ -1,41 +1,22 @@
-import { createFileRoute, redirect } from "@tanstack/react-router"
-import { useMemo } from "react"
+import { createFileRoute } from "@tanstack/react-router"
+import { hashStringToColor } from "@workspace/canvas/lib/colors"
 import { CanvasEditor } from "@/components/canvas/canvas-editor"
-import { getMockSession } from "@/lib/auth"
-import { parseCanvasSearch } from "@/lib/canvas-search"
+import { API_URL, requireUser } from "@/lib/auth"
 
 export const Route = createFileRoute("/canvas/$canvasId")({
-  validateSearch: parseCanvasSearch,
-  beforeLoad: ({ params, search }) => {
-    if (!search.user) {
-      throw redirect({
-        to: "/canvas/$canvasId",
-        params,
-        search: { user: generateUserId() },
-        replace: true,
-      })
-    }
-  },
+  ssr: false,
+  beforeLoad: ({ location }) => requireUser(location.href),
+  loader: ({ context: { id, name } }) => ({ id, name, color: hashStringToColor(id) }),
   component: CanvasPage,
 })
 
-function generateUserId(): string {
-  return `user-${Math.random().toString(36).slice(2, 8)}`
-}
+const serverUrl = `${API_URL.replace(/^http/, "ws")}/collaboration`
 
 function CanvasPage() {
   const { canvasId } = Route.useParams()
-  const { user } = Route.useSearch()
-  const session = useMemo(() => getMockSession(user), [user])
-
   return (
     <div className="h-screen w-screen">
-      <CanvasEditor
-        canvasId={canvasId}
-        serverUrl={import.meta.env.VITE_WS_URL ?? "ws://localhost:3001/collaboration"}
-        token={session.token}
-        user={session.user}
-      />
+      <CanvasEditor canvasId={canvasId} serverUrl={serverUrl} user={Route.useLoaderData()} />
     </div>
   )
 }

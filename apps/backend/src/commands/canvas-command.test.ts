@@ -1,9 +1,13 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { confirmationDetailsSchema } from "@workspace/commands"
+import type { CanvasCommandRequest } from "@workspace/commands"
 import * as Y from "yjs"
+import type { AllowLoss } from "./approvals"
 import { executeCanvasCommandInDocument } from "./canvas-command"
 import { CanvasCommandError } from "./errors"
+
+const execute = (document: Y.Doc, canvasId: string, request: CanvasCommandRequest) =>
+  executeCanvasCommandInDocument(document, canvasId, request, () => undefined)
 
 const request = {
   commandId: "command-1",
@@ -20,7 +24,7 @@ describe("executeCanvasCommandInDocument", () => {
   it("创建节点并在同一份 Y.Doc 中记录 receipt", () => {
     const document = new Y.Doc()
 
-    const receipt = executeCanvasCommandInDocument(document, "canvas-1", request)
+    const receipt = execute(document, "canvas-1", request)
 
     const { nodeId } = receipt.result
     assert.ok(typeof nodeId === "string")
@@ -42,9 +46,9 @@ describe("executeCanvasCommandInDocument", () => {
 
   it("相同 commandId 与 payload 重放时不重复创建", () => {
     const document = new Y.Doc()
-    const first = executeCanvasCommandInDocument(document, "canvas-1", request)
+    const first = execute(document, "canvas-1", request)
 
-    const replay = executeCanvasCommandInDocument(document, "canvas-1", request)
+    const replay = execute(document, "canvas-1", request)
 
     assert.deepEqual(replay, { ...first, replayed: true })
     assert.equal(document.getMap("nodes").size, 1)
@@ -52,11 +56,11 @@ describe("executeCanvasCommandInDocument", () => {
 
   it("拒绝使用相同 commandId 提交不同 payload", () => {
     const document = new Y.Doc()
-    executeCanvasCommandInDocument(document, "canvas-1", request)
+    execute(document, "canvas-1", request)
 
     assert.throws(
       () =>
-        executeCanvasCommandInDocument(document, "canvas-1", {
+        execute(document, "canvas-1", {
           ...request,
           input: { ...request.input, content: "Different" },
         }),
@@ -67,7 +71,7 @@ describe("executeCanvasCommandInDocument", () => {
   it("与 Object 内建属性同名的命令按未知命令拒绝", () => {
     assert.throws(
       () =>
-        executeCanvasCommandInDocument(new Y.Doc(), "canvas-1", {
+        execute(new Y.Doc(), "canvas-1", {
           ...request,
           name: "constructor",
         }),
@@ -79,16 +83,16 @@ describe("executeCanvasCommandInDocument", () => {
 function openCanvas() {
   const document = new Y.Doc()
   let calls = 0
-  const run = (name: string, input: object, confirmation?: string) =>
-    executeCanvasCommandInDocument(document, "canvas-1", {
-      commandId: `call-${calls++}`,
-      name,
-      input,
-      confirmation,
-    })
-  const refusal = (name: string, input: object, confirmation?: string) => {
+  const run = (name: string, input: object, allowLoss: AllowLoss = () => undefined) =>
+    executeCanvasCommandInDocument(
+      document,
+      "canvas-1",
+      { commandId: `call-${calls++}`, name, input },
+      allowLoss
+    )
+  const refusal = (name: string, input: object) => {
     try {
-      run(name, input, confirmation)
+      run(name, input)
     } catch (error) {
       if (error instanceof CanvasCommandError) return error
       throw error
@@ -104,9 +108,6 @@ function openCanvas() {
   run("create_edge", { id: "bc", source: "b", target: "c" })
   return { document, run, refusal, ids }
 }
-
-const confirmationIn = (error: CanvasCommandError) =>
-  confirmationDetailsSchema.parse(error.details).confirmation
 
 describe("编辑节点和连线", () => {
   it("只改传入的字段，其余内容保留", () => {
@@ -145,49 +146,35 @@ describe("编辑节点和连线", () => {
   })
 })
 
-describe("删除需要确认", () => {
-  it("第一次只说明会删什么，带上确认码后才连同相连的边一起删除", () => {
-    const { run, refusal, ids } = openCanvas()
+describe("删除", () => {
+  it("先说明会失去什么，没有得到允许就什么都不改", () => {
+    const { run, ids } = openCanvas()
+    const questions: string[] = []
+    const refuse: AllowLoss = ({ question }) => {
+      questions.push(question)
+      throw new Error("refused")
+    }
 
-    const asked = refusal("delete_nodes", { nodeIds: ["b"] })
+    assert.throws(() => run("delete_nodes", { nodeIds: ["b"] }, refuse), /refused/)
+    assert.throws(() => run("delete_edges", { edgeIds: ["ab"] }, refuse), /refused/)
 
-    assert.equal(asked.code, "CONFIRMATION_REQUIRED")
-    assert.equal(
-      asked.message,
-      'Delete 1 node ("b") and 2 connected edges from canvas canvas-1? This cannot be undone.'
-    )
+    assert.deepEqual(questions, [
+      'Delete 1 node ("b") and 2 connected edges from canvas canvas-1?',
+      'Delete 1 edge ("a" to "b") from canvas canvas-1?',
+    ])
     assert.deepEqual(ids("nodes"), ["a", "b", "c"])
-
-    run("delete_nodes", { nodeIds: ["b"] }, confirmationIn(asked))
-
-    assert.deepEqual(ids("nodes"), ["a", "c"])
-    assert.deepEqual(ids("edges"), [])
+    assert.deepEqual(ids("edges"), ["ab", "bc"])
   })
 
-  it("确认后内容又变了，或者拿去删别的节点，确认码作废", () => {
-    const { run, refusal, ids } = openCanvas()
-    const confirmation = confirmationIn(refusal("delete_nodes", { nodeIds: ["a"] }))
+  it("删除节点会带走相连的边，删除连线会保留两端的节点", () => {
+    const first = openCanvas()
+    first.run("delete_nodes", { nodeIds: ["b"] })
+    assert.deepEqual(first.ids("nodes"), ["a", "c"])
+    assert.deepEqual(first.ids("edges"), [])
 
-    assert.equal(
-      refusal("delete_nodes", { nodeIds: ["c"] }, confirmation).code,
-      "CONFIRMATION_REQUIRED"
-    )
-    run("update_node", { nodeId: "a", content: "someone kept writing" })
-    assert.equal(
-      refusal("delete_nodes", { nodeIds: ["a"] }, confirmation).code,
-      "CONFIRMATION_REQUIRED"
-    )
-    assert.deepEqual(ids("nodes"), ["a", "b", "c"])
-  })
-
-  it("删除连线也要确认，并保留两端的节点", () => {
-    const { run, refusal, ids } = openCanvas()
-
-    const asked = refusal("delete_edges", { edgeIds: ["ab"] })
-    assert.equal(asked.code, "CONFIRMATION_REQUIRED")
-    run("delete_edges", { edgeIds: ["ab"] }, confirmationIn(asked))
-
-    assert.deepEqual(ids("edges"), ["bc"])
-    assert.deepEqual(ids("nodes"), ["a", "b", "c"])
+    const second = openCanvas()
+    second.run("delete_edges", { edgeIds: ["ab"] })
+    assert.deepEqual(second.ids("nodes"), ["a", "b", "c"])
+    assert.deepEqual(second.ids("edges"), ["bc"])
   })
 })

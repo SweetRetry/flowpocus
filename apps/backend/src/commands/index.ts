@@ -1,3 +1,4 @@
+export { decideApproval, getApproval, listPendingApprovals, waitForDecision } from "./approvals"
 export {
   canvasSummarySchema,
   createCanvas,

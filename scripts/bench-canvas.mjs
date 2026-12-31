@@ -7,10 +7,12 @@ import { parseArgs } from "node:util"
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import * as Y from "yjs"
 import {
+  browserCookies,
   deleteCanvas,
   freePort,
   launchBrowser,
   requestJson,
+  signIn,
   startProcess,
   waitFor,
 } from "./lib/harness.mjs"
@@ -53,15 +55,21 @@ function markdown(label, bytes) {
   }
   return text.slice(0, bytes)
 }
-const token = (id) =>
-  `mock.${Buffer.from(JSON.stringify({ sub: id })).toString("base64")}.dev-signature`
+const socketAs = (headers) =>
+  class extends WebSocket {
+    constructor(url) {
+      super(url, { headers })
+    }
+  }
 
 async function startMeter(targetPort) {
   const connections = []
   const server = createServer((client) => {
     const counted = { up: 0, down: 0 }
-    connections.push(counted)
     const upstream = connect(targetPort, "localhost")
+    client.once("data", (chunk) => {
+      if (/^upgrade: websocket/im.test(chunk.toString("latin1"))) connections.push(counted)
+    })
     client.on("data", (chunk) => {
       counted.up += chunk.length
     })
@@ -77,14 +85,14 @@ async function startMeter(targetPort) {
   return { port, connections, close: () => server.close() }
 }
 
-async function joinCanvas(backendPort, canvasId, id) {
+async function joinCanvas(backendPort, canvasId, person) {
   const document = new Y.Doc()
   const provider = await new Promise((done) => {
     const joining = new HocuspocusProvider({
       url: `ws://localhost:${backendPort}/collaboration/${canvasId}`,
       name: canvasId,
       document,
-      token: token(id),
+      WebSocketPolyfill: socketAs(person),
       onSynced: () => done(joining),
     })
   })
@@ -113,8 +121,9 @@ function seed({ document }) {
   })
 }
 
-async function openPage(browser, url) {
+async function openPage(browser, url, person) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  await context.addCookies(browserCookies(web, person))
   const page = await context.newPage()
   const session = await context.newCDPSession(page)
   await session.send("Performance.enable")
@@ -201,15 +210,18 @@ async function emptyPointNear(page, x, y) {
 }
 
 async function measure(browser, { backend, backendPort, web, meter }) {
+  const people = await Promise.all(["alice", "bob"].map((name) => signIn(backend, web, name)))
+  const [aliceAccount, bobAccount] = people
   const { id: canvasId } = await requestJson(`${backend}/api/canvases`, {
     method: "POST",
+    headers: aliceAccount,
     body: JSON.stringify({ name: "bench:canvas" }),
   })
   const clients = []
   const pages = []
   const result = {}
   try {
-    const observer = await joinCanvas(backendPort, canvasId, "observer")
+    const observer = await joinCanvas(backendPort, canvasId, aliceAccount)
     clients.push(observer)
     seed(observer)
     await sleep(4000)
@@ -217,6 +229,7 @@ async function measure(browser, { backend, backendPort, web, meter }) {
     const command = (index) =>
       requestJson(`${backend}/api/commands/${canvasId}`, {
         method: "POST",
+        headers: aliceAccount,
         body: JSON.stringify({
           commandId: `bench-${index}`,
           name: "create_node",
@@ -234,22 +247,24 @@ async function measure(browser, { backend, backendPort, web, meter }) {
     result["doc bytes"] = observer.size()
 
     const readVersion = async () => {
-      const { data } = await requestJson(`${backend}/api/canvases?limit=100`)
+      const { data } = await requestJson(`${backend}/api/canvases?limit=100`, {
+        headers: aliceAccount,
+      })
       return data.find((canvas) => canvas.id === canvasId).version
     }
     await sleep(3500)
     const versionBefore = await readVersion()
     const readsStartedAt = performance.now()
     for (let index = 0; index < READS; index++) {
-      await requestJson(`${backend}/api/canvases/${canvasId}/document`)
+      await requestJson(`${backend}/api/canvases/${canvasId}/document`, { headers: aliceAccount })
     }
     result["live read ms"] = (performance.now() - readsStartedAt) / READS
     result["database writes per live read"] = ((await readVersion()) - versionBefore) / READS
-    const readModel = await fetch(`${backend}/api/canvases/${canvasId}`)
+    const readModel = await fetch(`${backend}/api/canvases/${canvasId}`, { headers: aliceAccount })
     result["GET /api/canvases/:id bytes"] = (await readModel.arrayBuffer()).byteLength
 
     const firstConnection = meter.connections.length
-    const alice = await openPage(browser, `${web}/canvas/${canvasId}?user=alice`)
+    const alice = await openPage(browser, `${web}/canvas/${canvasId}`, aliceAccount)
     pages.push(alice)
     const aliceWire = meter.connections[firstConnection]
     result["initial sync wire bytes"] = aliceWire.down
@@ -258,7 +273,7 @@ async function measure(browser, { backend, backendPort, web, meter }) {
     result["load: DOM elements"] = await alice.page.evaluate(
       () => document.querySelectorAll("*").length
     )
-    const bob = await openPage(browser, `${web}/canvas/${canvasId}?user=bob`)
+    const bob = await openPage(browser, `${web}/canvas/${canvasId}`, bobAccount)
     pages.push(bob)
     const bobWire = meter.connections[firstConnection + 1]
     await sleep(500)
@@ -295,7 +310,7 @@ async function measure(browser, { backend, backendPort, web, meter }) {
     await alice.page.mouse.click(...(await emptyPointNear(alice.page, 200, 600)))
     const peers = await Promise.all(
       Array.from({ length: PEERS }, (_, index) =>
-        joinCanvas(backendPort, canvasId, `peer-${index}`)
+        joinCanvas(backendPort, canvasId, people[index % people.length])
       )
     )
     clients.push(...peers)
@@ -322,7 +337,7 @@ async function measure(browser, { backend, backendPort, web, meter }) {
   } finally {
     for (const { context } of pages) await context.close()
     for (const { provider } of clients) provider.destroy()
-    await deleteCanvas(backend, canvasId)
+    await deleteCanvas(backend, canvasId, aliceAccount)
   }
   return result
 }
@@ -335,13 +350,13 @@ const backend = `http://localhost:${backendPort}`
 const web = `http://localhost:${webPort}`
 execFileSync("pnpm", ["build"], {
   cwd: resolve(appDir, "apps/web"),
-  env: { ...process.env, VITE_WS_URL: `ws://localhost:${meter.port}/collaboration` },
+  env: { ...process.env, VITE_API_URL: `http://localhost:${meter.port}` },
   stdio: "ignore",
 })
 const processes = [
   startProcess("bun", ["src/index.ts"], {
     cwd: resolve(appDir, "apps/backend"),
-    env: { PORT: String(backendPort), LOG_LEVEL: "error" },
+    env: { PORT: String(backendPort), WEB_URL: web, LOG_LEVEL: "error" },
   }),
   startProcess("pnpm", ["start"], {
     cwd: resolve(appDir, "apps/web"),

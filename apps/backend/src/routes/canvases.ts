@@ -11,7 +11,7 @@ import {
   updateCanvas,
 } from "../commands"
 import { canvases, db } from "../database"
-import { commandErrors } from "./errors"
+import { signedIn } from "./signed-in"
 
 const canvasColumns = {
   id: canvases.id,
@@ -26,13 +26,13 @@ const canvasColumns = {
 }
 
 export const canvasRoutes = new Elysia({ prefix: "/api/canvases" })
-  .use(commandErrors)
+  .use(signedIn)
   .get("", async ({ query }) => {
     const limit = Math.min(Number(query.limit) || 20, 100)
     const offset = Number(query.offset) || 0
     return { data: await listCanvases({ limit, offset }), pagination: { limit, offset } }
   })
-  .get("/:id/document", ({ params }) => readCanvasDocument(params.id))
+  .get("/:id/document", ({ caller, params }) => readCanvasDocument(caller, params.id))
   .get("/:id", async ({ params }) => {
     const found = await db.select(canvasColumns).from(canvases).where(eq(canvases.id, params.id))
     const canvas = found.at(0)
@@ -57,4 +57,4 @@ export const canvasRoutes = new Elysia({ prefix: "/api/canvases" })
       parseInput(updateCanvasInputSchema, body, "INVALID_REQUEST", "Invalid canvas change")
     )
   )
-  .delete("/:id", ({ params, query }) => deleteCanvas(params.id, query.confirmation))
+  .delete("/:id", ({ caller, params, query }) => deleteCanvas(caller, params.id, query.approval))

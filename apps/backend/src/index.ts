@@ -6,7 +6,7 @@ import { z } from "zod"
 import { initializeHocuspocus, routeCanvas, shutdownHocuspocus } from "./collaboration"
 import { db } from "./database"
 import { createLogger } from "./lib/logger"
-import { canvasRoutes, commandRoutes, healthRoutes, mcpRoutes } from "./routes"
+import { canvasRoutes, closeMcp, commandRoutes, healthRoutes, mcpRoutes } from "./routes"
 
 const logger = createLogger("server")
 
@@ -169,6 +169,7 @@ app.listen(PORT, (server) => {
 async function shutdown() {
   logger.info("Shutting down...")
 
+  await closeMcp()
   await shutdownHocuspocus()
   await db.$client.end()
 

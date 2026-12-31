@@ -1,7 +1,7 @@
 # Flowpocus
 
 A real-time canvas that people and AI agents edit together. People work in the browser. Agents connect
-through MCP, a CLI, or HTTP, and everyone on the canvas sees an agent's cursor move as it adds nodes.
+through MCP, a CLI, or HTTP, and everyone on the canvas sees an agent's cursor move as it works.
 
 [![CI](https://github.com/SweetRetry/flowpocus/actions/workflows/ci.yml/badge.svg)](https://github.com/SweetRetry/flowpocus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -13,7 +13,8 @@ through MCP, a CLI, or HTTP, and everyone on the canvas sees an agent's cursor m
 
 - Text, image, and video nodes, joined by edges.
 - Live cursors and selections. Undo only takes back your own changes.
-- Agents can read a canvas and create nodes. They cannot edit or delete anything yet.
+- Agents can create, read, update, and delete canvases, nodes, and edges.
+- Every delete an agent asks for needs a second confirmation. The server enforces it and says what would be lost.
 - Retrying an agent command with the same command ID is safe. It returns the first receipt.
 
 Built on React Flow, Yjs, and Hocuspocus. The web app runs on TanStack Start, the backend on Elysia and
@@ -30,8 +31,8 @@ pnpm db:migrate
 pnpm dev               # http://localhost:3000/canvas
 ```
 
-To see two people on one canvas, open http://localhost:3000/canvas/showcase?user=alice in one window and
-http://localhost:3000/canvas/showcase?user=bob in another.
+To see two people on one canvas, open http://localhost:3000/canvas?user=alice in one window and
+http://localhost:3000/canvas?user=bob in another.
 
 ## Connect an agent
 
@@ -41,8 +42,11 @@ With `pnpm dev` running:
 claude mcp add --transport http flowpocus http://localhost:3001/mcp
 ```
 
-Then open a canvas and ask Claude to add a node to it. The CLI runs the same commands, and
-`pnpm dev:cli commands list` shows them. The HTTP API is documented at http://localhost:3001/docs.
+Then open a canvas and ask Claude to change it. When Claude wants to delete something, Claude Code shows you
+the question and nothing is deleted until you agree. Clients that cannot show it get a confirmation code
+to send back once you have agreed.
+
+The CLI runs the same commands, and `pnpm dev:cli commands list` shows them. The HTTP API is documented at http://localhost:3001/docs.
 
 ## Before you deploy
 

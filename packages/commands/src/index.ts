@@ -1,15 +1,20 @@
 export {
+  CONFIRMATION_REQUIRED,
   type CanvasAgent,
   type CanvasCommandName,
   type CanvasCommandReceipt,
   type CanvasCommandRequest,
+  type CreateCanvasInput,
   type CreateNodeInput,
+  type UpdateCanvasInput,
   canvasAgentSchema,
   canvasCommandDefinitions,
   canvasCommandReceiptSchema,
   canvasCommandRequestSchema,
-  createNodeInputSchema,
+  confirmationDetailsSchema,
+  createCanvasInputSchema,
   getCanvasCommandDefinition,
   listCanvasCommandDefinitions,
+  updateCanvasInputSchema,
 } from "./canvas"
 export { createCanvasId, createElementId } from "./ids"

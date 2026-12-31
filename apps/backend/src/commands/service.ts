@@ -9,11 +9,8 @@ import type * as Y from "yjs"
 import { z } from "zod"
 import { routeCanvas } from "../collaboration"
 import { type CanvasEdge, type CanvasNode, canvases, db } from "../database"
-import {
-  CanvasCommandError,
-  executeCanvasCommandInDocument,
-  planCommandFocus,
-} from "./canvas-command"
+import { executeCanvasCommandInDocument, prepareCanvasCommand } from "./canvas-command"
+import { CanvasCommandError } from "./errors"
 import { openAgentPresence } from "./presence"
 
 const DEFAULT_AGENT = { name: "Agent" }
@@ -23,7 +20,7 @@ interface CanvasDocument {
   edges: CanvasEdge[]
 }
 
-const ownerDocumentSchema = z.object({
+export const canvasDocumentSchema = z.object({
   nodes: z.array(
     z.looseObject({
       id: z.string(),
@@ -41,7 +38,7 @@ const ownerFailureSchema = z.object({
     .catch({ code: "OWNER_ERROR", message: "Canvas owner failed the request" }),
 })
 
-async function routeOrFail(canvasId: string) {
+export async function routeOrFail(canvasId: string) {
   const route = await routeCanvas(canvasId)
   if (route.kind === "unavailable") {
     throw new CanvasCommandError(
@@ -53,7 +50,7 @@ async function routeOrFail(canvasId: string) {
   return route
 }
 
-async function callOwner<T>(
+export async function callOwner<T>(
   schema: z.ZodType<T>,
   url: string,
   init?: Omit<RequestInit, "headers">
@@ -139,19 +136,22 @@ export async function executeCanvasCommand(
     canvasId,
     { type: "server-command", commandId: request.commandId },
     async (connection, document) => {
-      const presence = openAgentPresence(document, canvasId, request.agent ?? DEFAULT_AGENT)
-      const focus = presence && planCommandFocus(document, request)
-      if (focus) await presence.approach(focus.position, focus.activity)
+      const prepared = prepareCanvasCommand(document, canvasId, request)
+      if (prepared.kind === "replay") return prepared.receipt
 
-      let receipt: CanvasCommandReceipt | undefined
+      const presence = openAgentPresence(document, canvasId, request.agent ?? DEFAULT_AGENT)
+      await presence?.approach(prepared.focus.position, prepared.focus.activity)
+
+      let selection: string[] = []
       try {
-        receipt = await transactIn(connection, (live) =>
+        const receipt = await transactIn(connection, (live) =>
           executeCanvasCommandInDocument(live, canvasId, request)
         )
+        const { nodeId } = receipt.result
+        if (typeof nodeId === "string") selection = [nodeId]
         return receipt
       } finally {
-        const nodeId = receipt?.result.nodeId
-        presence?.settle(typeof nodeId === "string" ? [nodeId] : [])
+        presence?.settle(selection)
       }
     }
   )
@@ -161,7 +161,7 @@ export async function readCanvasDocument(canvasId: string): Promise<CanvasDocume
   const route = await routeOrFail(canvasId)
   if (route.kind === "remote") {
     return callOwner(
-      ownerDocumentSchema,
+      canvasDocumentSchema,
       `${route.url}/api/canvases/${encodeURIComponent(canvasId)}/document`
     )
   }

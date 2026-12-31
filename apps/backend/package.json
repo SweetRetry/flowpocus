@@ -24,7 +24,7 @@
     "@elysiajs/openapi": "^1.4.17",
     "@hocuspocus/extension-redis": "^4.11.0",
     "@hocuspocus/server": "^4.11.0",
-    "@modelcontextprotocol/sdk": "1.32.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@workspace/commands": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "elysia": "^1.4.34",
@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "@hocuspocus/provider": "^4.11.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/bun": "^1.5.0",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",

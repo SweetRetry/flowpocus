@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 
 import { randomUUID } from "node:crypto"
-import { canvasCommandReceiptSchema, canvasCommandRequestSchema } from "@workspace/commands"
+import {
+  canvasCommandReceiptSchema,
+  canvasCommandRequestSchema,
+  createCanvasInputSchema,
+  updateCanvasInputSchema,
+} from "@workspace/commands"
 import { Command, CommanderError, Option } from "commander"
 import { z } from "zod"
 
@@ -17,15 +22,11 @@ const serverErrorBodySchema = z.object({
     .optional(),
 })
 
-const createCanvasOptionsSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-})
-
 const executeCommandOptionsSchema = z.object({
   canvasId: z.string().min(1),
   input: z.string().min(1),
   commandId: z.string().min(1).max(128),
+  confirm: z.string().optional(),
   agentName: z.string().optional(),
   agentColor: z.string().optional(),
   agentModel: z.string().optional(),
@@ -152,6 +153,8 @@ const program = new Command()
       .default(DEFAULT_SERVER_URL)
   )
 
+const canvasPath = (id: string) => `/api/canvases/${encodeURIComponent(id)}`
+
 const canvases = program.command("canvases").description("Manage canvases through the server API")
 
 canvases
@@ -161,12 +164,52 @@ canvases
   .option("--description <description>", "Canvas description")
   .action(async (options: { name: string; description?: string }) => {
     const { server } = program.opts<{ server: string }>()
-    const input = parseOptions(createCanvasOptionsSchema, options)
+    const input = parseOptions(createCanvasInputSchema, options)
     const result = await requestJson(server, "/api/canvases", {
       method: "POST",
       body: JSON.stringify(input),
     })
     writeJson(result)
+  })
+
+canvases
+  .command("list")
+  .description("List canvases, most recently updated first")
+  .option("--limit <count>", "How many to list, up to 100", "20")
+  .action(async ({ limit }: { limit: string }) => {
+    const { server } = program.opts<{ server: string }>()
+    writeJson(await requestJson(server, `/api/canvases?${new URLSearchParams({ limit })}`))
+  })
+
+canvases
+  .command("get <id>")
+  .description("Read the live nodes and edges of a canvas")
+  .action(async (id: string) => {
+    const { server } = program.opts<{ server: string }>()
+    writeJson(await requestJson(server, `${canvasPath(id)}/document`))
+  })
+
+canvases
+  .command("update <id>")
+  .description("Rename a canvas or change its description")
+  .option("--name <name>", "New name")
+  .option("--description <description>", "New description")
+  .action(async (id: string, options: { name?: string; description?: string }) => {
+    const { server } = program.opts<{ server: string }>()
+    const input = parseOptions(updateCanvasInputSchema, options)
+    writeJson(
+      await requestJson(server, canvasPath(id), { method: "PATCH", body: JSON.stringify(input) })
+    )
+  })
+
+canvases
+  .command("delete <id>")
+  .description("Delete a canvas. The first call only asks and returns a confirmation")
+  .option("--confirm <confirmation>", "Confirmation from the first call, once the user agrees")
+  .action(async (id: string, { confirm }: { confirm?: string }) => {
+    const { server } = program.opts<{ server: string }>()
+    const query = confirm ? `?${new URLSearchParams({ confirmation: confirm })}` : ""
+    writeJson(await requestJson(server, `${canvasPath(id)}${query}`, { method: "DELETE" }))
   })
 
 const commands = program
@@ -187,6 +230,7 @@ commands
   .requiredOption("--canvas-id <id>", "Target canvas ID")
   .requiredOption("--input <json>", "Command input as JSON")
   .option("--command-id <id>", "Stable idempotency ID", randomUUID())
+  .option("--confirm <confirmation>", "For deletes, from the first call, once the user agrees")
   .option("--agent-name <name>", "Cursor name shown to people watching the canvas")
   .option("--agent-color <hex>", "Cursor color as #rrggbb")
   .option("--agent-model <model>", "Model you run on, such as deepseek-v4")
@@ -198,6 +242,7 @@ commands
         canvasId: string
         input: string
         commandId: string
+        confirm?: string
         agentName?: string
         agentColor?: string
         agentModel?: string
@@ -210,6 +255,7 @@ commands
         commandId: input.commandId,
         name,
         input: parseInput(input.input),
+        confirmation: input.confirm,
         agent: input.agentName
           ? {
               name: input.agentName,

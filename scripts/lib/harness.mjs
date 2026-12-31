@@ -57,6 +57,19 @@ export async function requestJson(url, init) {
   return response.json()
 }
 
+export async function deleteCanvas(backend, canvasId) {
+  let query = ""
+  await waitFor("the canvas to be deleted", async () => {
+    const response = await fetch(`${backend}/api/canvases/${canvasId}${query}`, {
+      method: "DELETE",
+    })
+    if (response.ok || response.status === 404) return true
+    const confirmation = (await response.json()).error?.details?.confirmation
+    if (confirmation) query = `?confirmation=${confirmation}`
+    return false
+  })
+}
+
 export async function launchBrowser() {
   try {
     return await chromium.launch()

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, beforeEach, describe, it, mock } from "node:test"
 import { Connection, Document } from "@hocuspocus/server"
 import { z } from "zod"
-import { executeCanvasCommandInDocument, planCommandFocus } from "./canvas-command"
+import { executeCanvasCommandInDocument, prepareCanvasCommand } from "./canvas-command"
 import { openAgentPresence } from "./presence"
 
 const agent = { name: "Claude", color: "#d97706" }
@@ -138,28 +138,24 @@ describe("agent identity", () => {
   })
 })
 
-describe("planCommandFocus", () => {
+describe("prepareCanvasCommand", () => {
   const request = {
     commandId: "command-1",
     name: "create_node",
     input: { type: "image", position: { x: 10, y: 20 } },
   }
 
-  it("返回首次有效命令的落点和动作", () => {
+  it("首次执行给出光标的落点和动作，重放时不再移动光标", () => {
     const document = createDocument()
 
-    assert.deepEqual(planCommandFocus(document, request), {
+    const first = prepareCanvasCommand(document, "canvas-1", request)
+    assert.ok(first.kind === "run")
+    assert.deepEqual(first.focus, {
       position: { x: 10, y: 20 },
       activity: "Creating image node",
     })
-  })
 
-  it("无效输入、未知命令和已执行过的 commandId 没有可看的动作", () => {
-    const document = createDocument()
     executeCanvasCommandInDocument(document, "canvas-1", request)
-
-    assert.equal(planCommandFocus(document, request), null)
-    assert.equal(planCommandFocus(document, { ...request, commandId: "c2", input: {} }), null)
-    assert.equal(planCommandFocus(document, { ...request, commandId: "c3", name: "nope" }), null)
+    assert.equal(prepareCanvasCommand(document, "canvas-1", request).kind, "replay")
   })
 })

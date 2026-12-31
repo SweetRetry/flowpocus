@@ -3,7 +3,17 @@ import { once } from "node:events"
 import { createServer } from "node:net"
 import { after, describe, it } from "node:test"
 import { HocuspocusProvider } from "@hocuspocus/provider"
+import { z } from "zod"
 import { createTestDatabase } from "./lib/test-database"
+
+const failureSchema = z.object({
+  error: z
+    .object({
+      code: z.string(),
+      details: z.object({ confirmation: z.string() }).optional(),
+    })
+    .optional(),
+})
 
 const { drop } = await createTestDatabase()
 const servers: Bun.Subprocess[] = []
@@ -82,6 +92,35 @@ describe("collaboration server", () => {
     assert.equal(await connect(development, "dev-canvas", unsignedJwt), "rejected")
     assert.equal(await connect(production, "prod-canvas", unsignedJwt), "rejected")
     assert.equal(await connect(production, "prod-canvas", mockToken), "rejected")
+  })
+
+  it("有人开着画布时不能删除，关掉后才可以", async () => {
+    const port = await startServer()
+    const url = `http://localhost:${port}/api/canvases/open-canvas`
+    const remove = async (query = "") => {
+      const response = await fetch(`${url}${query}`, { method: "DELETE" })
+      return failureSchema.parse(await response.json()).error
+    }
+    const provider = await new Promise<HocuspocusProvider>((resolve) => {
+      const joining: HocuspocusProvider = new HocuspocusProvider({
+        url: `ws://localhost:${port}/collaboration/open-canvas`,
+        name: "open-canvas",
+        token: mockToken,
+        onSynced: () => resolve(joining),
+      })
+    })
+
+    assert.equal((await remove())?.code, "CANVAS_IN_USE")
+
+    provider.destroy()
+    let refusal = await remove()
+    for (let attempt = 0; attempt < 100 && refusal?.code === "CANVAS_IN_USE"; attempt++) {
+      await Bun.sleep(50)
+      refusal = await remove()
+    }
+    assert.equal(refusal?.code, "CONFIRMATION_REQUIRED")
+    assert.equal(await remove(`?confirmation=${refusal.details?.confirmation}`), undefined)
+    assert.equal((await fetch(url)).status, 404)
   })
 
   it("端口已被占用时启动失败，不与另一个实例共享端口", async () => {

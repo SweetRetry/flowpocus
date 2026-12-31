@@ -1,8 +1,16 @@
+import { randomUUID } from "node:crypto"
 import { mkdir, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
-import { freePort, launchBrowser, requestJson, startProcess, waitFor } from "./lib/harness.mjs"
+import {
+  deleteCanvas,
+  freePort,
+  launchBrowser,
+  requestJson,
+  startProcess,
+  waitFor,
+} from "./lib/harness.mjs"
 
 const AGENT_NODES = 20
 const LOCAL_FIELDS = ["selected", "dragging", "resizing", "measured"]
@@ -31,15 +39,15 @@ const startApp = () =>
 
 const request = (path, init) => requestJson(`${backend}${path}`, init)
 
-const addNode = (canvasId, id, position) =>
-  request(`/api/commands/${canvasId}`, {
+const sendCommand = (canvasId, command) =>
+  fetch(`${backend}/api/commands/${canvasId}`, {
     method: "POST",
-    body: JSON.stringify({
-      commandId: `verify-${id}`,
-      name: "create_node",
-      input: { type: "text", id, position, content: id },
-    }),
-  })
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ commandId: randomUUID(), ...command }),
+  }).then((response) => response.json())
+
+const addNode = (canvasId, id, position) =>
+  sendCommand(canvasId, { name: "create_node", input: { type: "text", id, position, content: id } })
 
 async function dragUntil(page, node, isDone, beforeDrop) {
   const box = await node.boundingBox()
@@ -128,6 +136,41 @@ async function verify(browser, canvasId) {
   await sleep(500)
   const typed = (await readNodes()).find((node) => node.id === "person")?.data.content
 
+  await viewer.page.locator(".react-flow__controls-fitview").click()
+  await sleep(500)
+  const shownNode = (id) => viewer.page.locator(`.react-flow__node[data-id="${id}"]`)
+  const shownEdges = viewer.page.locator(".react-flow__edge")
+  const isShown = (locator, state) =>
+    locator.waitFor({ state, timeout: 5000 }).then(
+      () => true,
+      () => false
+    )
+  await sendCommand(canvasId, {
+    name: "update_node",
+    input: { nodeId: "agent-0", content: "rewritten by an agent" },
+  })
+  const editShown = await isShown(
+    shownNode("agent-0").getByText("rewritten by an agent"),
+    "visible"
+  )
+  await sendCommand(canvasId, {
+    name: "create_edge",
+    input: { source: "agent-0", target: "agent-6" },
+  })
+  const edgeShown = await isShown(shownEdges, "attached")
+  await viewer.page.screenshot({ path: resolve(out, "agent-edits.png") })
+
+  const deletion = { name: "delete_nodes", input: { nodeIds: ["agent-0"] } }
+  const { error: question } = await sendCommand(canvasId, deletion)
+  await sleep(500)
+  const keptUntilConfirmed = (await shownNode("agent-0").count()) === 1
+  const { confirmation } = question?.details ?? {}
+  await sendCommand(canvasId, { ...deletion, confirmation })
+  const deletionShown =
+    (await isShown(shownNode("agent-0"), "detached")) && (await isShown(shownEdges, "detached"))
+
+  const entry = await fetch(`${web}/canvas?user=alice`, { redirect: "manual" })
+
   return {
     "every command returned a receipt": [
       receipts.filter((receipt) => receipt.status === "completed").length,
@@ -146,6 +189,14 @@ async function verify(browser, canvasId) {
     "one undo takes back the whole drag": [positionOf(afterUndo)?.x, 0],
     "text typed into a node that scrolls out of view is kept": [
       typed?.includes("typed ") ?? false,
+      true,
+    ],
+    "an agent's edit is shown live": [editShown, true],
+    "an agent's edge is shown live": [edgeShown, true],
+    "an unconfirmed delete changes nothing": [keptUntilConfirmed, true],
+    "a confirmed delete removes the node and its edge live": [deletionShown, true],
+    "/canvas keeps the user": [
+      entry.headers.get("location")?.endsWith("/canvas/showcase?user=alice") ?? false,
       true,
     ],
     "handles sit where withKnownLayout assumes": [handlesAt, "0,0.5,6 | 1,0.5,6"],
@@ -179,7 +230,7 @@ try {
   failure = error
 } finally {
   await browser?.close()
-  if (canvasId) await request(`/api/canvases/${canvasId}`, { method: "DELETE" }).catch(() => {})
+  if (canvasId) await deleteCanvas(backend, canvasId).catch(() => {})
   await app.stop()
 }
 

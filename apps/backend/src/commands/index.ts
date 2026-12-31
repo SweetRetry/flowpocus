@@ -1,2 +1,10 @@
-export { CanvasCommandError } from "./canvas-command"
-export { executeCanvasCommand, readCanvasDocument } from "./service"
+export {
+  canvasSummarySchema,
+  createCanvas,
+  deleteCanvas,
+  deletedCanvasSchema,
+  listCanvases,
+  updateCanvas,
+} from "./canvases"
+export { CanvasCommandError, parseInput } from "./errors"
+export { canvasDocumentSchema, executeCanvasCommand, readCanvasDocument } from "./service"

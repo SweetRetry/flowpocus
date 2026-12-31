@@ -6,7 +6,14 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { parseArgs } from "node:util"
 import { HocuspocusProvider } from "@hocuspocus/provider"
 import * as Y from "yjs"
-import { freePort, launchBrowser, requestJson, startProcess, waitFor } from "./lib/harness.mjs"
+import {
+  deleteCanvas,
+  freePort,
+  launchBrowser,
+  requestJson,
+  startProcess,
+  waitFor,
+} from "./lib/harness.mjs"
 
 const { values: args } = parseArgs({
   options: {
@@ -315,8 +322,7 @@ async function measure(browser, { backend, backendPort, web, meter }) {
   } finally {
     for (const { context } of pages) await context.close()
     for (const { provider } of clients) provider.destroy()
-    await sleep(300)
-    await fetch(`${backend}/api/canvases/${canvasId}`, { method: "DELETE" })
+    await deleteCanvas(backend, canvasId)
   }
   return result
 }

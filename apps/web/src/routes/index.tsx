@@ -12,7 +12,7 @@ function HomePage() {
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <h1 className="text-xl font-bold tracking-tight">Flowpocus</h1>
           <a
-            href="https://github.com/user/flowpocus"
+            href="https://github.com/SweetRetry/flowpocus"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="GitHub repository"
